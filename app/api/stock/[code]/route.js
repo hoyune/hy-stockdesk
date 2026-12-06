@@ -38,7 +38,7 @@ export async function GET(request, { params }) {
         ],
       });
     }
-  } catch (e) {
+  } catch {
     // 장 외 시간 대기 응답
   }
 

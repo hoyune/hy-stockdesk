@@ -25,6 +25,7 @@ const SAMPLE_THEMES = [
   { t: "전력기기·원전", c: "#F59E0B" },
 ];
 
+// 기존 캘린더 로직 그대로 유지 (11/9 ~ 12/4 M/D 표기 및 오늘 녹색 테두리 강조)
 function buildFourWeekCalendar() {
   const now = new Date();
   const kstOffset = 9 * 60 * 60 * 1000;
@@ -89,6 +90,47 @@ function buildFourWeekCalendar() {
       : `${lastCellDate.getFullYear()}년 ${firstMonth}월 ~ ${lastMonth}월`;
 
   return { cells, rangeTitle };
+}
+
+function FilterCriteriaBanner({ title, rules }) {
+  return (
+    <div
+      style={{
+        background: "#13171F",
+        border: "1px dashed #353F52",
+        borderRadius: 8,
+        padding: "8px 11px",
+        marginBottom: 12,
+        fontSize: 11.5,
+        color: "#9CA6B8",
+        lineHeight: 1.45,
+      }}
+    >
+      <span style={{ color: "#D4AF37", fontWeight: 800, marginRight: 6 }}>[{title}]</span>
+      <span>{rules}</span>
+    </div>
+  );
+}
+
+function EmptyStateCard({ title, subtitle }) {
+  return (
+    <div
+      style={{
+        background: "#13171F",
+        border: "1px solid #252C3A",
+        borderRadius: 12,
+        padding: "34px 18px",
+        textAlign: "center",
+      }}
+    >
+      <div style={{ fontSize: 16, fontWeight: 800, color: "#F3F5F8", marginBottom: 6 }}>
+        {title}
+      </div>
+      <div style={{ fontSize: 12.5, color: "#9CA6B8", lineHeight: 1.5 }}>
+        {subtitle}
+      </div>
+    </div>
+  );
 }
 
 export default function HomePage() {
@@ -156,6 +198,7 @@ export default function HomePage() {
 
   const s = data.samsung;
   const isLive = data.mode === "LIVE";
+  const noLeaders = data.sectors.length === 0;
 
   return (
     <div
@@ -313,8 +356,8 @@ export default function HomePage() {
                 alignItems: "center",
                 justifyContent: "center",
                 fontSize: 19,
-                background: "rgba(16,185,129,0.14)",
-                border: "2px solid #10B981",
+                background: noLeaders ? "rgba(239,68,68,0.14)" : "rgba(16,185,129,0.14)",
+                border: noLeaders ? "2px solid #EF4444" : "2px solid #10B981",
               }}
             >
               {data.intra.light}
@@ -371,8 +414,8 @@ export default function HomePage() {
                 alignItems: "center",
                 justifyContent: "center",
                 fontSize: 19,
-                background: "rgba(245,158,11,0.14)",
-                border: "2px solid #F59E0B",
+                background: s.light === "🔴" ? "rgba(239,68,68,0.14)" : "rgba(245,158,11,0.14)",
+                border: s.light === "🔴" ? "2px solid #EF4444" : "2px solid #F59E0B",
               }}
             >
               {s.light}
@@ -411,9 +454,9 @@ export default function HomePage() {
           borderRadius: 8,
           fontSize: 13,
           fontWeight: 700,
-          background: "rgba(16,185,129,0.12)",
-          border: "1px solid rgba(16,185,129,0.35)",
-          color: "#6EE7B7",
+          background: noLeaders ? "rgba(239,68,68,0.12)" : "rgba(16,185,129,0.12)",
+          border: noLeaders ? "1px solid rgba(239,68,68,0.35)" : "1px solid rgba(16,185,129,0.35)",
+          color: noLeaders ? "#FCA5A5" : "#6EE7B7",
         }}
       >
         {data.intra.bannerText}
@@ -460,7 +503,7 @@ export default function HomePage() {
       {/* TAB 1: 대금상위 */}
       {activeTab === "topValue" && (
         <section style={{ padding: "14px 18px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <span style={{ fontSize: 15.5, fontWeight: 800 }}>거래대금 상위 (+4.0%↑ 필터)</span>
               {!isLive && (
@@ -479,95 +522,108 @@ export default function HomePage() {
                 </span>
               )}
             </div>
-            <span style={{ fontSize: 12, color: "#647084", fontWeight: 600 }}>터치 시 1051/0778 수급</span>
+            <span style={{ fontSize: 12, color: "#647084", fontWeight: 600 }}>터치 시 1051/0778</span>
           </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            {data.stocks.map((st) => {
-              const dotColor =
-                st.signal === "green" ? "#10B981" : st.signal === "amber" ? "#F59E0B" : "#EF4444";
-              return (
-                <div
-                  key={st.code}
-                  onClick={() => openStockDrawer(st)}
-                  style={{
-                    background: "#13171F",
-                    border: "1px solid #252C3A",
-                    borderRadius: 10,
-                    padding: 14,
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    cursor: "pointer",
-                  }}
-                >
-                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-                      <span
-                        style={{
-                          width: 9,
-                          height: 9,
-                          borderRadius: "50%",
-                          background: dotColor,
-                          boxShadow: `0 0 6px ${dotColor}`,
-                        }}
-                      />
-                      <span style={{ fontSize: 17.5, fontWeight: 800 }}>{st.name}</span>
-                      {st.leader && (
+
+          <FilterCriteriaBanner
+            title="필터링 기준"
+            rules="등락률 +4.0% 이상 & 거래대금 200억 이상(장중 300억 이상) 충족 종목만 거래대금 순으로 표출 · 대장주 뱃지: +10%↑ & 1,000억↑"
+          />
+
+          {data.stocks.length === 0 ? (
+            <EmptyStateCard
+              title="거래대금 상위 (+4.0%↑) 해당 종목 없음"
+              subtitle="등락률 +4.0% 이상 및 거래대금 200억 원 이상 기준을 동시에 충족한 종목이 없습니다."
+            />
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {data.stocks.map((st) => {
+                const dotColor =
+                  st.signal === "green" ? "#10B981" : st.signal === "amber" ? "#F59E0B" : "#EF4444";
+                return (
+                  <div
+                    key={st.code}
+                    onClick={() => openStockDrawer(st)}
+                    style={{
+                      background: "#13171F",
+                      border: "1px solid #252C3A",
+                      borderRadius: 10,
+                      padding: 14,
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
                         <span
                           style={{
-                            fontSize: 11,
-                            fontWeight: 800,
-                            padding: "2px 6px",
-                            borderRadius: 4,
-                            background: "rgba(212,175,55,0.14)",
-                            color: "#D4AF37",
+                            width: 9,
+                            height: 9,
+                            borderRadius: "50%",
+                            background: dotColor,
+                            boxShadow: `0 0 6px ${dotColor}`,
                           }}
-                        >
-                          대장주
-                        </span>
-                      )}
+                        />
+                        <span style={{ fontSize: 17.5, fontWeight: 800 }}>{st.name}</span>
+                        {st.leader && (
+                          <span
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 800,
+                              padding: "2px 6px",
+                              borderRadius: 4,
+                              background: "rgba(212,175,55,0.14)",
+                              color: "#D4AF37",
+                            }}
+                          >
+                            대장주
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                        {st.themes.map((th) => (
+                          <span
+                            key={th}
+                            style={{
+                              fontSize: 11.5,
+                              fontWeight: 700,
+                              padding: "2px 7px",
+                              borderRadius: 4,
+                              background: "#1A202B",
+                              color: "#9CA6B8",
+                              border: "1px solid #252C3A",
+                            }}
+                          >
+                            #{th}
+                          </span>
+                        ))}
+                      </div>
                     </div>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
-                      {st.themes.map((th) => (
-                        <span
-                          key={th}
-                          style={{
-                            fontSize: 11.5,
-                            fontWeight: 700,
-                            padding: "2px 7px",
-                            borderRadius: 4,
-                            background: "#1A202B",
-                            color: "#9CA6B8",
-                            border: "1px solid #252C3A",
-                          }}
-                        >
-                          #{th}
-                        </span>
-                      ))}
+                    <div style={{ textAlign: "right", display: "flex", flexDirection: "column", gap: 3 }}>
+                      <span className="num" style={{ fontSize: 17.5, fontWeight: 800 }}>
+                        {st.price}
+                      </span>
+                      <span className="num" style={{ fontSize: 14.5, fontWeight: 800, color: "#F04452" }}>
+                        {st.chg}
+                      </span>
+                      <span className="num" style={{ fontSize: 12.5, fontWeight: 700, color: "#9CA6B8" }}>
+                        대금 {st.val}
+                      </span>
                     </div>
                   </div>
-                  <div style={{ textAlign: "right", display: "flex", flexDirection: "column", gap: 3 }}>
-                    <span className="num" style={{ fontSize: 17.5, fontWeight: 800 }}>
-                      {st.price}
-                    </span>
-                    <span className="num" style={{ fontSize: 14.5, fontWeight: 800, color: "#F04452" }}>
-                      {st.chg}
-                    </span>
-                    <span className="num" style={{ fontSize: 12.5, fontWeight: 700, color: "#9CA6B8" }}>
-                      대금 {st.val}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </section>
       )}
 
       {/* TAB 2: 주도섹터 */}
       {activeTab === "sectors" && (
         <section style={{ padding: "14px 18px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <span style={{ fontSize: 15.5, fontWeight: 800 }}>
                 {isLive ? "당일 주도섹터 & 트리거 뉴스" : "주도섹터 & 트리거 뉴스"}
@@ -590,93 +646,111 @@ export default function HomePage() {
             </div>
             <span style={{ fontSize: 12, color: "#647084", fontWeight: 600 }}>합산 거래대금 순</span>
           </div>
-          {data.sectors.map((sec) => (
-            <div
-              key={sec.name}
-              style={{
-                background: "#13171F",
-                border: "1px solid #252C3A",
-                borderRadius: 12,
-                padding: 15,
-                marginBottom: 12,
-              }}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-                <span style={{ fontSize: 17.5, fontWeight: 900, color: "#D4AF37" }}>{sec.name}</span>
-                <span
-                  className="num"
-                  style={{
-                    fontSize: 13,
-                    fontWeight: 800,
-                    background: "#1A202B",
-                    padding: "3px 8px",
-                    borderRadius: 5,
-                  }}
-                >
-                  합산 {sec.totalVol} · {sec.avgChg}
-                </span>
-              </div>
+
+          <FilterCriteriaBanner
+            title="필터링 기준"
+            rules="대금상위(+4.0%↑ & 200억↑) 통과 종목들을 1순위 테마별로 묶어 합산 거래대금 순 정렬 · 충족 테마 부재 시 '주도섹터 없음' 표출"
+          />
+
+          {data.sectors.length === 0 ? (
+            <EmptyStateCard
+              title="주도섹터 없음 (관망)"
+              subtitle="+4.0% 이상 상승하며 수급이 쏠린 주도 테마가 포착되지 않았습니다. 현금 비중을 유지하며 관망하세요."
+            />
+          ) : (
+            data.sectors.map((sec) => (
               <div
+                key={sec.name}
                 style={{
-                  fontSize: 12.5,
-                  color: "#9CA6B8",
-                  background: "#1A202B",
-                  padding: "7px 10px",
-                  borderRadius: 6,
-                  marginBottom: 10,
-                  borderLeft: "3px solid #D4AF37",
+                  background: "#13171F",
+                  border: "1px solid #252C3A",
+                  borderRadius: 12,
+                  padding: 15,
+                  marginBottom: 12,
                 }}
               >
-                {sec.news}
-              </div>
-              {sec.members.map((m) => (
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                  <span style={{ fontSize: 17.5, fontWeight: 900, color: "#D4AF37" }}>{sec.name}</span>
+                  <span
+                    className="num"
+                    style={{
+                      fontSize: 13,
+                      fontWeight: 800,
+                      background: "#1A202B",
+                      padding: "3px 8px",
+                      borderRadius: 5,
+                    }}
+                  >
+                    합산 {sec.totalVol} · {sec.avgChg}
+                  </span>
+                </div>
                 <div
-                  key={m.code}
-                  onClick={() =>
-                    openStockDrawer({ code: m.code, name: m.name, price: "-", chg: m.chg, val: m.val })
-                  }
                   style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    padding: "9px 4px",
-                    borderTop: "1px solid #252C3A",
-                    cursor: "pointer",
-                    fontSize: 14.5,
+                    fontSize: 12.5,
+                    color: "#9CA6B8",
+                    background: "#1A202B",
+                    padding: "7px 10px",
+                    borderRadius: 6,
+                    marginBottom: 10,
+                    borderLeft: "3px solid #D4AF37",
                   }}
                 >
-                  <div>
-                    <span style={{ fontWeight: 800 }}>{m.name}</span>
-                    {m.leader && (
-                      <span
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 800,
-                          padding: "2px 6px",
-                          borderRadius: 4,
-                          background: "rgba(212,175,55,0.14)",
-                          color: "#D4AF37",
-                          marginLeft: 6,
-                        }}
-                      >
-                        대장
-                      </span>
-                    )}
-                  </div>
-                  <div className="num">
-                    <span style={{ color: "#F04452", fontWeight: 800, marginRight: 10 }}>{m.chg}</span>
-                    <span style={{ color: "#9CA6B8", fontWeight: 700 }}>{m.val}</span>
-                  </div>
+                  {sec.news}
                 </div>
-              ))}
-            </div>
-          ))}
+                {sec.members.map((m) => (
+                  <div
+                    key={m.code}
+                    onClick={() =>
+                      openStockDrawer({ code: m.code, name: m.name, price: "-", chg: m.chg, val: m.val })
+                    }
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      padding: "9px 4px",
+                      borderTop: "1px solid #252C3A",
+                      cursor: "pointer",
+                      fontSize: 14.5,
+                    }}
+                  >
+                    <div>
+                      <span style={{ fontWeight: 800 }}>{m.name}</span>
+                      {m.leader && (
+                        <span
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 800,
+                            padding: "2px 6px",
+                            borderRadius: 4,
+                            background: "rgba(212,175,55,0.14)",
+                            color: "#D4AF37",
+                            marginLeft: 6,
+                          }}
+                        >
+                          대장
+                        </span>
+                      )}
+                    </div>
+                    <div className="num">
+                      <span style={{ color: "#F04452", fontWeight: 800, marginRight: 10 }}>{m.chg}</span>
+                      <span style={{ color: "#9CA6B8", fontWeight: 700 }}>{m.val}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ))
+          )}
         </section>
       )}
 
       {/* TAB 3: 삼성전자 005930 */}
       {activeTab === "samsung" && (
         <section style={{ padding: "14px 18px" }}>
+          <FilterCriteriaBanner
+            title="판정 기준"
+            rules="핵심2종(3일·20일 이평선 배열 + 키움 외인·비차익 수급) & 보조5종(SOX·NVDA·MU·환율·VKOSPI) 기반 장전 주식/현금 비중 자동 산출"
+          />
+
           <div
             style={{
               background: "#13171F",
@@ -849,10 +923,10 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* TAB 4: 캘린더 */}
+      {/* TAB 4: 캘린더 (기존 로직 그대로 유지) */}
       {activeTab === "calendar" && (
         <section style={{ padding: "14px 18px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
             <div>
               <span style={{ fontSize: 15.5, fontWeight: 800 }}>최근 4주간 주도섹터</span>
               <span style={{ fontSize: 12.5, fontWeight: 800, color: "#D4AF37", marginLeft: 8 }}>
@@ -861,6 +935,11 @@ export default function HomePage() {
             </div>
             <span style={{ fontSize: 11.5, color: "#10B981", fontWeight: 700 }}>● 오늘 강조</span>
           </div>
+
+          <FilterCriteriaBanner
+            title="집계 기준"
+            rules="한국 시간(KST) 기준 최근 4주 영업일(월~금) 일자별 마감 주도섹터 히스토리 · 오늘 날짜는 녹색 테두리 강조"
+          />
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 6 }}>
             {["월", "화", "수", "목", "금"].map((dayLabel) => (
