@@ -155,6 +155,7 @@ export default function HomePage() {
   }
 
   const s = data.samsung;
+  const isLive = data.mode === "LIVE";
 
   return (
     <div
@@ -222,11 +223,11 @@ export default function HomePage() {
                 width: 7,
                 height: 7,
                 borderRadius: "50%",
-                background: data.mode === "LIVE" ? "#10B981" : "#F59E0B",
+                background: isLive ? "#10B981" : "#F59E0B",
               }}
             />
             <span>
-              {data.mode === "LIVE" ? "KIWOOM LIVE" : "직전장 · 실제종가"} · {data.updatedAt}
+              {isLive ? "KIWOOM LIVE" : "전일 기준 · 휴장"} · {data.updatedAt}
             </span>
           </button>
         </div>
@@ -245,7 +246,9 @@ export default function HomePage() {
         }}
       >
         <div>
-          <div style={{ fontSize: 11, color: "#647084", fontWeight: 600 }}>KOSPI (20일선 기준)</div>
+          <div style={{ fontSize: 11, color: "#647084", fontWeight: 600 }}>
+            KOSPI {!isLive && "(전일 기준)"}
+          </div>
           <div
             className="num"
             style={{
@@ -297,7 +300,7 @@ export default function HomePage() {
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
             <span style={{ fontSize: 13.5, fontWeight: 800, color: "#9CA6B8" }}>단타로직</span>
             <span style={{ fontSize: 10.5, fontWeight: 700, padding: "2px 6px", borderRadius: 4, background: "#1A202B", color: "#647084" }}>
-              장중 실시간
+              {isLive ? "장중 실시간" : "전일 기준"}
             </span>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
@@ -458,94 +461,105 @@ export default function HomePage() {
       {activeTab === "topValue" && (
         <section style={{ padding: "14px 18px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-            <span style={{ fontSize: 15.5, fontWeight: 800 }}>거래대금 상위 (+4.0%↑ 필터)</span>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <span style={{ fontSize: 15.5, fontWeight: 800 }}>거래대금 상위 (+4.0%↑ 필터)</span>
+              {!isLive && (
+                <span
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 800,
+                    padding: "2px 6px",
+                    borderRadius: 4,
+                    background: "rgba(245,158,11,0.16)",
+                    color: "#F59E0B",
+                    border: "1px solid rgba(245,158,11,0.35)",
+                  }}
+                >
+                  전일 기준
+                </span>
+              )}
+            </div>
             <span style={{ fontSize: 12, color: "#647084", fontWeight: 600 }}>터치 시 1051/0778 수급</span>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            {data.stocks.length === 0 ? (
-              <div style={{ padding: 24, textAlign: "center", color: "#9CA6B8", background: "#13171F", borderRadius: 10 }}>
-                직전 영업일 조건(+4.0%↑ · 300억↑) 충족 종목을 불러오는 중입니다.
-              </div>
-            ) : (
-              data.stocks.map((st) => {
-                const dotColor =
-                  st.signal === "green" ? "#10B981" : st.signal === "amber" ? "#F59E0B" : "#EF4444";
-                return (
-                  <div
-                    key={st.code}
-                    onClick={() => openStockDrawer(st)}
-                    style={{
-                      background: "#13171F",
-                      border: "1px solid #252C3A",
-                      borderRadius: 10,
-                      padding: 14,
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+            {data.stocks.map((st) => {
+              const dotColor =
+                st.signal === "green" ? "#10B981" : st.signal === "amber" ? "#F59E0B" : "#EF4444";
+              return (
+                <div
+                  key={st.code}
+                  onClick={() => openStockDrawer(st)}
+                  style={{
+                    background: "#13171F",
+                    border: "1px solid #252C3A",
+                    borderRadius: 10,
+                    padding: 14,
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    cursor: "pointer",
+                  }}
+                >
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                      <span
+                        style={{
+                          width: 9,
+                          height: 9,
+                          borderRadius: "50%",
+                          background: dotColor,
+                          boxShadow: `0 0 6px ${dotColor}`,
+                        }}
+                      />
+                      <span style={{ fontSize: 17.5, fontWeight: 800 }}>{st.name}</span>
+                      {st.leader && (
                         <span
                           style={{
-                            width: 9,
-                            height: 9,
-                            borderRadius: "50%",
-                            background: dotColor,
-                            boxShadow: `0 0 6px ${dotColor}`,
+                            fontSize: 11,
+                            fontWeight: 800,
+                            padding: "2px 6px",
+                            borderRadius: 4,
+                            background: "rgba(212,175,55,0.14)",
+                            color: "#D4AF37",
                           }}
-                        />
-                        <span style={{ fontSize: 17.5, fontWeight: 800 }}>{st.name}</span>
-                        {st.leader && (
-                          <span
-                            style={{
-                              fontSize: 11,
-                              fontWeight: 800,
-                              padding: "2px 6px",
-                              borderRadius: 4,
-                              background: "rgba(212,175,55,0.14)",
-                              color: "#D4AF37",
-                            }}
-                          >
-                            대장주
-                          </span>
-                        )}
-                      </div>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
-                        {st.themes.map((th) => (
-                          <span
-                            key={th}
-                            style={{
-                              fontSize: 11.5,
-                              fontWeight: 700,
-                              padding: "2px 7px",
-                              borderRadius: 4,
-                              background: "#1A202B",
-                              color: "#9CA6B8",
-                              border: "1px solid #252C3A",
-                            }}
-                          >
-                            #{th}
-                          </span>
-                        ))}
-                      </div>
+                        >
+                          대장주
+                        </span>
+                      )}
                     </div>
-                    <div style={{ textAlign: "right", display: "flex", flexDirection: "column", gap: 3 }}>
-                      <span className="num" style={{ fontSize: 17.5, fontWeight: 800 }}>
-                        {st.price}
-                      </span>
-                      <span className="num" style={{ fontSize: 14.5, fontWeight: 800, color: "#F04452" }}>
-                        {st.chg}
-                      </span>
-                      <span className="num" style={{ fontSize: 12.5, fontWeight: 700, color: "#9CA6B8" }}>
-                        대금 {st.val}
-                      </span>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                      {st.themes.map((th) => (
+                        <span
+                          key={th}
+                          style={{
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            padding: "2px 7px",
+                            borderRadius: 4,
+                            background: "#1A202B",
+                            color: "#9CA6B8",
+                            border: "1px solid #252C3A",
+                          }}
+                        >
+                          #{th}
+                        </span>
+                      ))}
                     </div>
                   </div>
-                );
-              })
-            )}
+                  <div style={{ textAlign: "right", display: "flex", flexDirection: "column", gap: 3 }}>
+                    <span className="num" style={{ fontSize: 17.5, fontWeight: 800 }}>
+                      {st.price}
+                    </span>
+                    <span className="num" style={{ fontSize: 14.5, fontWeight: 800, color: "#F04452" }}>
+                      {st.chg}
+                    </span>
+                    <span className="num" style={{ fontSize: 12.5, fontWeight: 700, color: "#9CA6B8" }}>
+                      대금 {st.val}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </section>
       )}
@@ -554,7 +568,26 @@ export default function HomePage() {
       {activeTab === "sectors" && (
         <section style={{ padding: "14px 18px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-            <span style={{ fontSize: 15.5, fontWeight: 800 }}>당일 주도섹터 & 트리거 뉴스</span>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <span style={{ fontSize: 15.5, fontWeight: 800 }}>
+                {isLive ? "당일 주도섹터 & 트리거 뉴스" : "주도섹터 & 트리거 뉴스"}
+              </span>
+              {!isLive && (
+                <span
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 800,
+                    padding: "2px 6px",
+                    borderRadius: 4,
+                    background: "rgba(245,158,11,0.16)",
+                    color: "#F59E0B",
+                    border: "1px solid rgba(245,158,11,0.35)",
+                  }}
+                >
+                  전일 기준
+                </span>
+              )}
+            </div>
             <span style={{ fontSize: 12, color: "#647084", fontWeight: 600 }}>합산 거래대금 순</span>
           </div>
           {data.sectors.map((sec) => (
@@ -816,7 +849,7 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* TAB 4: 캘린더 (월/일 표기 + 오늘 녹색 테두리 강조) */}
+      {/* TAB 4: 캘린더 */}
       {activeTab === "calendar" && (
         <section style={{ padding: "14px 18px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>

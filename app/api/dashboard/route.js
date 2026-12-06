@@ -5,10 +5,10 @@ import { evaluateSamsungPreMarket, getRealKospiSnapshot } from "@/lib/samsungEng
 
 export const dynamic = "force-dynamic";
 
-// 휴일/장 외 시간용: 실제 직전 거래일 상승률 상위 종목 조회 (가짜 데이터 배제)
-async function fetchLastSessionTopStocks(themeData) {
+// 휴일/장 외 시간용: 네이버 금융 코스피(sosok=0)·코스닥(sosok=1) 전일 상승률 상위 실제 데이터 수집
+async function fetchNaverMarketRise(sosok, themeData) {
   try {
-    const res = await fetch("https://finance.naver.com/sise/sise_rise.naver", {
+    const res = await fetch(`https://finance.naver.com/sise/sise_rise.naver?sosok=${sosok}`, {
       headers: { "User-Agent": "Mozilla/5.0" },
       cache: "no-store",
     });
@@ -16,25 +16,34 @@ async function fetchLastSessionTopStocks(themeData) {
     const buffer = await res.arrayBuffer();
     const html = new TextDecoder("euc-kr").decode(buffer);
 
-    const rowRegex = /<a href="\/item\/main\.naver\?code=(\d{6})"[^>]*>([^<]+)<\/a>[\s\S]*?<td class="number">([\d,]+)<\/td>[\s\S]*?<td class="number">[\s\S]*?<\/td>[\s\S]*?<td class="number">\s*<span[^>]*>\s*([+-]?[\d.]+)%\s*<\/span>[\s\S]*?<td class="number">[\d,]+<\/td>[\s\S]*?<td class="number">([\d,]+)<\/td>/g;
-    const results = [];
-    let match;
+    const trBlocks = html.split("<tr");
+    const items = [];
 
-    while ((match = rowRegex.exec(html)) !== null && results.length < 20) {
-      const code = match[1];
-      const name = match[2].trim();
-      const price = match[3];
-      const chgNum = parseFloat(match[4]);
-      const valMillion = parseInt(match[5].replace(/,/g, ""), 10) || 0;
+    for (const block of trBlocks) {
+      const codeMatch = block.match(/\/item\/main\.naver\?code=(\d{6})"[^>]*>([^<]+)<\/a>/);
+      if (!codeMatch) continue;
+
+      const code = codeMatch[1];
+      const name = codeMatch[2].trim();
+
+      const numMatches = [...block.matchAll(/<td class="number">([\s\S]*?)<\/td>/g)].map((m) =>
+        m[1].replace(/<[^>]+>/g, "").replace(/\s+/g, "").trim()
+      );
+      // 네이버 상승률 테이블 열 순서: [0]현재가, [1]전일비, [2]등락률, [3]거래량, [4]거래대금(백만), [5]매수호가, [6]매도호가
+      if (numMatches.length < 5) continue;
+
+      const price = numMatches[0];
+      const chgNum = parseFloat(numMatches[2].replace(/[+%]/g, "")) || 0;
+      const valMillion = parseInt(numMatches[4].replace(/,/g, ""), 10) || 0;
       const valEok = Math.round(valMillion / 100);
 
-      if (chgNum >= 4.0 && valEok >= 300) {
-        const themes = themeData.stockToThemes[code] || ["직전장상위"];
-        results.push({
+      if (chgNum >= 4.0 && valEok >= 200) {
+        const themes = themeData.stockToThemes[code] || ["전일상위수급"];
+        items.push({
           code,
           name,
           themes,
-          leader: chgNum >= 12 && valEok >= 1000,
+          leader: chgNum >= 10 && valEok >= 1000,
           price,
           chg: `+${chgNum.toFixed(2)}%`,
           chgNum,
@@ -44,10 +53,27 @@ async function fetchLastSessionTopStocks(themeData) {
         });
       }
     }
-    return results.sort((a, b) => b.valNum - a.valNum);
+    return items;
   } catch {
     return [];
   }
+}
+
+async function fetchLastSessionTopStocks(themeData) {
+  const [kospiItems, kosdaqItems] = await Promise.all([
+    fetchNaverMarketRise(0, themeData),
+    fetchNaverMarketRise(1, themeData),
+  ]);
+
+  const merged = [...kospiItems, ...kosdaqItems];
+  const uniqueMap = new Map();
+  merged.forEach((item) => {
+    if (!uniqueMap.has(item.code)) uniqueMap.set(item.code, item);
+  });
+
+  return Array.from(uniqueMap.values())
+    .sort((a, b) => b.valNum - a.valNum)
+    .slice(0, 25);
 }
 
 export async function GET() {
@@ -55,16 +81,15 @@ export async function GET() {
   let stocks = [];
   const themeData = await getPublicThemeMapping();
 
-  // 실제 직전 영업일 KOSPI 지수 및 20일선 기준 확보
   const realKospi = await getRealKospiSnapshot();
   let kospiInfo = {
     kospi: realKospi.kospi,
     kospiChg: realKospi.kospiChg,
     kospiUp: realKospi.kospiUp,
     ma20: realKospi.ma20,
-    foreignFlow: "장전대기",
+    foreignFlow: "전일집계",
     foreignUp: true,
-    instFlow: "장전대기",
+    instFlow: "전일집계",
     instUp: true,
   };
 
@@ -121,7 +146,7 @@ export async function GET() {
 
   const sectorMap = {};
   stocks.forEach((st) => {
-    const primaryTheme = st.themes[0] || "직전장상위";
+    const primaryTheme = st.themes[0] || "전일상위수급";
     if (!sectorMap[primaryTheme]) {
       sectorMap[primaryTheme] = {
         name: primaryTheme,
@@ -158,13 +183,13 @@ export async function GET() {
     light: above20 ? "🟢" : "🟡",
     tlClass: above20 ? "tl-green" : "tl-amber",
     score: `${intraScoreNum}점`,
-    status: mode === "LIVE" ? (above20 ? "적극 공략 구간" : "선별 대응 구간") : "직전장 기준 · 개장대기",
+    status: mode === "LIVE" ? (above20 ? "적극 공략 구간" : "선별 대응 구간") : "전일 기준 · 개장대기",
     action: above20 ? "20일선 상회 · 대장주 눌림목 대기" : "20일선 하회 · 보수적 분할 대응",
     bannerClass: above20 ? "alert-green" : "alert-amber",
     bannerText:
       mode === "LIVE"
         ? `🟢 키움 실전 API 실시간 연동 중 (${kospiInfo.ma20})`
-        : `🟡 장 외 시간 — 직전 영업일 실제 KOSPI(${kospiInfo.kospi}) 및 실제 종가 기준 표시 중`,
+        : `🟡 장 외 시간 (전일 기준) — 직전 영업일 실제 KOSPI(${kospiInfo.kospi}) 및 전일 마감 수급 표시 중`,
   };
 
   const samsung = await evaluateSamsungPreMarket();
