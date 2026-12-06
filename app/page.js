@@ -26,7 +26,6 @@ const SAMPLE_THEMES = [
 ];
 
 function buildFourWeekCalendar() {
-  // 한국 시간(KST) 기준 오늘 날짜 계산
   const now = new Date();
   const kstOffset = 9 * 60 * 60 * 1000;
   const kstNow = new Date(now.getTime() + now.getTimezoneOffset() * 60000 + kstOffset);
@@ -35,12 +34,10 @@ function buildFourWeekCalendar() {
   const todayM = kstNow.getMonth();
   const todayD = kstNow.getDate();
 
-  // 이번 주 월요일 찾기 (일요일이면 다가오는 주 또는 직전 주 기준 4주)
-  const dayOfWeek = kstNow.getDay(); // 0:일, 1:월 ... 6:토
+  const dayOfWeek = kstNow.getDay();
   const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
   const thisMonday = new Date(todayY, todayM, todayD + diffToMonday);
 
-  // 3주 전 월요일을 시작점으로 4주(20영업일) 생성
   const startMonday = new Date(
     thisMonday.getFullYear(),
     thisMonday.getMonth(),
@@ -229,7 +226,7 @@ export default function HomePage() {
               }}
             />
             <span>
-              {data.mode === "LIVE" ? "KIWOOM LIVE" : "장외 · 시뮬레이션"} · {data.updatedAt}
+              {data.mode === "LIVE" ? "KIWOOM LIVE" : "직전장 · 실제종가"} · {data.updatedAt}
             </span>
           </button>
         </div>
@@ -366,3 +363,804 @@ export default function HomePage() {
               style={{
                 width: 36,
                 height: 36,
+                borderRadius: "50%",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontSize: 19,
+                background: "rgba(245,158,11,0.14)",
+                border: "2px solid #F59E0B",
+              }}
+            >
+              {s.light}
+            </div>
+            <div>
+              <div className="num" style={{ fontSize: 22, fontWeight: 900, lineHeight: 1.1 }}>
+                {s.alloc}
+              </div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: "#9CA6B8", marginTop: 2 }}>
+                {s.status}
+              </div>
+            </div>
+          </div>
+          <div
+            style={{
+              fontSize: 11.5,
+              fontWeight: 700,
+              padding: "5px 8px",
+              borderRadius: 6,
+              background: "#1A202B",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+            }}
+          >
+            {s.trigger}
+          </div>
+        </div>
+      </div>
+
+      {/* Alert Banner */}
+      <div
+        style={{
+          margin: "4px 18px 12px",
+          padding: "10px 14px",
+          borderRadius: 8,
+          fontSize: 13,
+          fontWeight: 700,
+          background: "rgba(16,185,129,0.12)",
+          border: "1px solid rgba(16,185,129,0.35)",
+          color: "#6EE7B7",
+        }}
+      >
+        {data.intra.bannerText}
+      </div>
+
+      {/* Navigation Tabs */}
+      <nav
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(4, 1fr)",
+          borderBottom: "1px solid #252C3A",
+          padding: "0 12px",
+          background: "#0B0D11",
+          position: "sticky",
+          top: 58,
+          zIndex: 20,
+        }}
+      >
+        {[
+          { id: "topValue", label: "대금상위" },
+          { id: "sectors", label: "주도섹터" },
+          { id: "samsung", label: "삼성전자" },
+          { id: "calendar", label: "캘린더" },
+        ].map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setActiveTab(t.id)}
+            style={{
+              background: "transparent",
+              border: "none",
+              color: activeTab === t.id ? "#D4AF37" : "#647084",
+              fontSize: 14.5,
+              fontWeight: 800,
+              padding: "12px 4px",
+              cursor: "pointer",
+              borderBottom: activeTab === t.id ? "2px solid #D4AF37" : "2px solid transparent",
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+
+      {/* TAB 1: 대금상위 */}
+      {activeTab === "topValue" && (
+        <section style={{ padding: "14px 18px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+            <span style={{ fontSize: 15.5, fontWeight: 800 }}>거래대금 상위 (+4.0%↑ 필터)</span>
+            <span style={{ fontSize: 12, color: "#647084", fontWeight: 600 }}>터치 시 1051/0778 수급</span>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {data.stocks.length === 0 ? (
+              <div style={{ padding: 24, textAlign: "center", color: "#9CA6B8", background: "#13171F", borderRadius: 10 }}>
+                직전 영업일 조건(+4.0%↑ · 300억↑) 충족 종목을 불러오는 중입니다.
+              </div>
+            ) : (
+              data.stocks.map((st) => {
+                const dotColor =
+                  st.signal === "green" ? "#10B981" : st.signal === "amber" ? "#F59E0B" : "#EF4444";
+                return (
+                  <div
+                    key={st.code}
+                    onClick={() => openStockDrawer(st)}
+                    style={{
+                      background: "#13171F",
+                      border: "1px solid #252C3A",
+                      borderRadius: 10,
+                      padding: 14,
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                        <span
+                          style={{
+                            width: 9,
+                            height: 9,
+                            borderRadius: "50%",
+                            background: dotColor,
+                            boxShadow: `0 0 6px ${dotColor}`,
+                          }}
+                        />
+                        <span style={{ fontSize: 17.5, fontWeight: 800 }}>{st.name}</span>
+                        {st.leader && (
+                          <span
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 800,
+                              padding: "2px 6px",
+                              borderRadius: 4,
+                              background: "rgba(212,175,55,0.14)",
+                              color: "#D4AF37",
+                            }}
+                          >
+                            대장주
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                        {st.themes.map((th) => (
+                          <span
+                            key={th}
+                            style={{
+                              fontSize: 11.5,
+                              fontWeight: 700,
+                              padding: "2px 7px",
+                              borderRadius: 4,
+                              background: "#1A202B",
+                              color: "#9CA6B8",
+                              border: "1px solid #252C3A",
+                            }}
+                          >
+                            #{th}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <div style={{ textAlign: "right", display: "flex", flexDirection: "column", gap: 3 }}>
+                      <span className="num" style={{ fontSize: 17.5, fontWeight: 800 }}>
+                        {st.price}
+                      </span>
+                      <span className="num" style={{ fontSize: 14.5, fontWeight: 800, color: "#F04452" }}>
+                        {st.chg}
+                      </span>
+                      <span className="num" style={{ fontSize: 12.5, fontWeight: 700, color: "#9CA6B8" }}>
+                        대금 {st.val}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* TAB 2: 주도섹터 */}
+      {activeTab === "sectors" && (
+        <section style={{ padding: "14px 18px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+            <span style={{ fontSize: 15.5, fontWeight: 800 }}>당일 주도섹터 & 트리거 뉴스</span>
+            <span style={{ fontSize: 12, color: "#647084", fontWeight: 600 }}>합산 거래대금 순</span>
+          </div>
+          {data.sectors.map((sec) => (
+            <div
+              key={sec.name}
+              style={{
+                background: "#13171F",
+                border: "1px solid #252C3A",
+                borderRadius: 12,
+                padding: 15,
+                marginBottom: 12,
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                <span style={{ fontSize: 17.5, fontWeight: 900, color: "#D4AF37" }}>{sec.name}</span>
+                <span
+                  className="num"
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 800,
+                    background: "#1A202B",
+                    padding: "3px 8px",
+                    borderRadius: 5,
+                  }}
+                >
+                  합산 {sec.totalVol} · {sec.avgChg}
+                </span>
+              </div>
+              <div
+                style={{
+                  fontSize: 12.5,
+                  color: "#9CA6B8",
+                  background: "#1A202B",
+                  padding: "7px 10px",
+                  borderRadius: 6,
+                  marginBottom: 10,
+                  borderLeft: "3px solid #D4AF37",
+                }}
+              >
+                {sec.news}
+              </div>
+              {sec.members.map((m) => (
+                <div
+                  key={m.code}
+                  onClick={() =>
+                    openStockDrawer({ code: m.code, name: m.name, price: "-", chg: m.chg, val: m.val })
+                  }
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    padding: "9px 4px",
+                    borderTop: "1px solid #252C3A",
+                    cursor: "pointer",
+                    fontSize: 14.5,
+                  }}
+                >
+                  <div>
+                    <span style={{ fontWeight: 800 }}>{m.name}</span>
+                    {m.leader && (
+                      <span
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 800,
+                          padding: "2px 6px",
+                          borderRadius: 4,
+                          background: "rgba(212,175,55,0.14)",
+                          color: "#D4AF37",
+                          marginLeft: 6,
+                        }}
+                      >
+                        대장
+                      </span>
+                    )}
+                  </div>
+                  <div className="num">
+                    <span style={{ color: "#F04452", fontWeight: 800, marginRight: 10 }}>{m.chg}</span>
+                    <span style={{ color: "#9CA6B8", fontWeight: 700 }}>{m.val}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ))}
+        </section>
+      )}
+
+      {/* TAB 3: 삼성전자 005930 */}
+      {activeTab === "samsung" && (
+        <section style={{ padding: "14px 18px" }}>
+          <div
+            style={{
+              background: "#13171F",
+              border: "1px solid rgba(212,175,55,0.45)",
+              borderRadius: 12,
+              padding: 15,
+              marginBottom: 12,
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                fontSize: 14.5,
+                fontWeight: 800,
+                color: "#D4AF37",
+                marginBottom: 10,
+              }}
+            >
+              <span>당일 목표 포트폴리오 비중 (장 개시 전 확정)</span>
+              <span style={{ fontSize: 12.5, color: "#F3F5F8" }}>
+                {s.alloc} : {s.cash}
+              </span>
+            </div>
+            <div style={{ fontSize: 13.5, color: "#9CA6B8", marginBottom: 12 }}>
+              판정 요약: <strong style={{ color: "#F3F5F8" }}>{s.status}</strong> — {s.trigger}
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+              {s.tranches.map((t) => (
+                <div
+                  key={t.step}
+                  style={{
+                    background: "#1A202B",
+                    border: "1px solid #252C3A",
+                    borderRadius: 8,
+                    padding: "10px 8px",
+                    textAlign: "center",
+                  }}
+                >
+                  <div style={{ fontSize: 11.5, fontWeight: 700, color: "#647084", marginBottom: 4 }}>
+                    {t.step}
+                  </div>
+                  <div className="num" style={{ fontSize: 16, fontWeight: 900 }}>
+                    {t.price}
+                  </div>
+                  <div style={{ fontSize: 12, fontWeight: 800, color: "#D4AF37", marginTop: 3 }}>
+                    {t.ratio}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div
+            style={{
+              background: "#13171F",
+              border: "1px solid #252C3A",
+              borderRadius: 12,
+              padding: 15,
+              marginBottom: 12,
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                fontSize: 14.5,
+                fontWeight: 800,
+                color: "#D4AF37",
+                marginBottom: 10,
+              }}
+            >
+              <span>선행·미세 변곡 & 수급 반전 3박자 판정</span>
+              <span style={{ fontSize: 11, color: "#647084" }}>후행 크로스 배제</span>
+            </div>
+            {s.inflection.map((item) => (
+              <div
+                key={item.label}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  padding: "9px 0",
+                  borderBottom: "1px solid #252C3A",
+                  fontSize: 13.5,
+                }}
+              >
+                <span style={{ paddingRight: 8, fontWeight: 700 }}>{item.label}</span>
+                <span
+                  style={{
+                    background: item.ok ? "rgba(16,185,129,0.14)" : "rgba(239,68,68,0.14)",
+                    color: item.ok ? "#6EE7B7" : "#FCA5A5",
+                    fontSize: 11.5,
+                    fontWeight: 800,
+                    padding: "2px 8px",
+                    borderRadius: 4,
+                    flexShrink: 0,
+                  }}
+                >
+                  {item.badge}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <div
+            style={{
+              background: "#13171F",
+              border: "1px solid #252C3A",
+              borderRadius: 12,
+              padding: 15,
+              marginBottom: 12,
+            }}
+          >
+            <div style={{ fontSize: 14.5, fontWeight: 800, color: "#D4AF37", marginBottom: 10 }}>
+              핵심 기준 (2종) 정량 점검
+            </div>
+            {s.core.map((c) => (
+              <div key={c.title} style={{ padding: "9px 0", borderBottom: "1px solid #252C3A" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    fontSize: 13.5,
+                    fontWeight: 700,
+                    marginBottom: 3,
+                  }}
+                >
+                  <span>{c.title}</span>
+                  <span className="num" style={{ color: "#D4AF37" }}>
+                    {c.val}
+                  </span>
+                </div>
+                <div style={{ fontSize: 12.5, color: "#9CA6B8" }}>{c.desc}</div>
+              </div>
+            ))}
+          </div>
+
+          <div
+            style={{
+              background: "#13171F",
+              border: "1px solid #252C3A",
+              borderRadius: 12,
+              padding: 15,
+            }}
+          >
+            <div style={{ fontSize: 14.5, fontWeight: 800, color: "#D4AF37", marginBottom: 10 }}>
+              보조 지표 기준 (5종) 정량 점검
+            </div>
+            {s.sub.map((b) => (
+              <div key={b.title} style={{ padding: "9px 0", borderBottom: "1px solid #252C3A" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    fontSize: 13.5,
+                    fontWeight: 700,
+                    marginBottom: 3,
+                  }}
+                >
+                  <span>{b.title}</span>
+                  <span className="num">{b.val}</span>
+                </div>
+                <div style={{ fontSize: 12.5, color: "#9CA6B8" }}>{b.desc}</div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* TAB 4: 캘린더 (월/일 표기 + 오늘 녹색 테두리 강조) */}
+      {activeTab === "calendar" && (
+        <section style={{ padding: "14px 18px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+            <div>
+              <span style={{ fontSize: 15.5, fontWeight: 800 }}>최근 4주간 주도섹터</span>
+              <span style={{ fontSize: 12.5, fontWeight: 800, color: "#D4AF37", marginLeft: 8 }}>
+                {calendarInfo.rangeTitle}
+              </span>
+            </div>
+            <span style={{ fontSize: 11.5, color: "#10B981", fontWeight: 700 }}>● 오늘 강조</span>
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 6 }}>
+            {["월", "화", "수", "목", "금"].map((dayLabel) => (
+              <div
+                key={dayLabel}
+                style={{
+                  textAlign: "center",
+                  fontSize: 12,
+                  fontWeight: 800,
+                  color: "#647084",
+                  paddingBottom: 6,
+                }}
+              >
+                {dayLabel}
+              </div>
+            ))}
+
+            {calendarInfo.cells.map((cell) => (
+              <div
+                key={cell.key}
+                style={{
+                  background: cell.isToday ? "rgba(16, 185, 129, 0.12)" : "#13171F",
+                  border: cell.isToday ? "2px solid #10B981" : "1px solid #252C3A",
+                  boxShadow: cell.isToday ? "0 0 12px rgba(16, 185, 129, 0.25)" : "none",
+                  borderRadius: 8,
+                  padding: "8px 5px",
+                  minHeight: 78,
+                  display: "flex",
+                  flexDirection: "column",
+                  justifyContent: "space-between",
+                  opacity: cell.isFuture ? 0.5 : 1,
+                }}
+              >
+                <div
+                  className="num"
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: 800,
+                    color: cell.isToday ? "#10B981" : "#9CA6B8",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                  }}
+                >
+                  <span>{cell.label}</span>
+                  {cell.isToday ? (
+                    <span
+                      style={{
+                        fontSize: 9,
+                        fontWeight: 900,
+                        background: "#10B981",
+                        color: "#050608",
+                        padding: "1px 4px",
+                        borderRadius: 3,
+                      }}
+                    >
+                      TODAY
+                    </span>
+                  ) : (
+                    <span
+                      style={{
+                        width: 6,
+                        height: 6,
+                        borderRadius: "50%",
+                        background: cell.color,
+                      }}
+                    />
+                  )}
+                </div>
+                <div
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: 800,
+                    lineHeight: 1.25,
+                    marginTop: 4,
+                    color: cell.isToday ? "#6EE7B7" : "#F3F5F8",
+                  }}
+                >
+                  {cell.theme}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Bottom Drawer for 1051 & 0778 */}
+      {selectedStock && (
+        <div
+          onClick={() => setSelectedStock(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,0.75)",
+            zIndex: 50,
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "flex-end",
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: "100%",
+              maxWidth: 520,
+              background: "#13171F",
+              borderTop: "1px solid #353F52",
+              borderRadius: "18px 18px 0 0",
+              padding: "18px 18px 28px",
+              maxHeight: "85vh",
+              overflowY: "auto",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "flex-start",
+                marginBottom: 14,
+                paddingBottom: 12,
+                borderBottom: "1px solid #252C3A",
+              }}
+            >
+              <div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <span style={{ fontSize: 20, fontWeight: 900 }}>{selectedStock.name}</span>
+                  <span style={{ fontSize: 12, color: "#647084", fontWeight: 700 }}>
+                    {selectedStock.code}
+                  </span>
+                </div>
+                <div className="num" style={{ fontSize: 14, fontWeight: 800, marginTop: 4 }}>
+                  <span>{selectedStock.price}원</span>{" "}
+                  <span style={{ color: "#F04452", marginLeft: 6 }}>{selectedStock.chg}</span>{" "}
+                  <span style={{ color: "#9CA6B8", marginLeft: 8 }}>거래대금 {selectedStock.val}</span>
+                </div>
+              </div>
+              <button
+                onClick={() => setSelectedStock(null)}
+                style={{
+                  background: "#1A202B",
+                  border: "1px solid #252C3A",
+                  color: "#9CA6B8",
+                  fontSize: 14,
+                  fontWeight: 800,
+                  padding: "5px 11px",
+                  borderRadius: 8,
+                  cursor: "pointer",
+                }}
+              >
+                닫기
+              </button>
+            </div>
+
+            {drawerLoading || !drawerDetail ? (
+              <div style={{ padding: "30px 0", textAlign: "center", color: "#D4AF37", fontWeight: 700 }}>
+                키움 1051 / 0778 수급 데이터 조회 중...
+              </div>
+            ) : (
+              <>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    fontSize: 14,
+                    fontWeight: 800,
+                    color: "#D4AF37",
+                    marginBottom: 8,
+                  }}
+                >
+                  <span>기관·외인 장중 잠정치 [키움 1051]</span>
+                  <span style={{ fontSize: 11, color: "#647084" }}>단위: 백만원</span>
+                </div>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, marginBottom: 14 }}>
+                  <thead>
+                    <tr style={{ background: "#1A202B", color: "#9CA6B8" }}>
+                      <th style={{ padding: "7px 6px", textAlign: "left" }}>집계시간</th>
+                      <th style={{ padding: "7px 6px", textAlign: "right" }}>외국인</th>
+                      <th style={{ padding: "7px 6px", textAlign: "right" }}>기관계</th>
+                      <th style={{ padding: "7px 6px", textAlign: "right" }}>투신</th>
+                      <th style={{ padding: "7px 6px", textAlign: "right" }}>연기금</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {drawerDetail.t1051.map((r, i) => (
+                      <tr key={i} style={{ borderBottom: "1px solid #252C3A", fontWeight: 700 }}>
+                        <td style={{ padding: "7px 6px", color: "#9CA6B8" }}>{r.time}</td>
+                        <td
+                          className="num"
+                          style={{
+                            padding: "7px 6px",
+                            textAlign: "right",
+                            color: r.f.startsWith("+") ? "#F04452" : "#3182F6",
+                          }}
+                        >
+                          {r.f}
+                        </td>
+                        <td
+                          className="num"
+                          style={{
+                            padding: "7px 6px",
+                            textAlign: "right",
+                            color: r.i.startsWith("+") ? "#F04452" : "#3182F6",
+                          }}
+                        >
+                          {r.i}
+                        </td>
+                        <td
+                          className="num"
+                          style={{
+                            padding: "7px 6px",
+                            textAlign: "right",
+                            color: r.t.startsWith("+") ? "#F04452" : "#3182F6",
+                          }}
+                        >
+                          {r.t}
+                        </td>
+                        <td
+                          className="num"
+                          style={{
+                            padding: "7px 6px",
+                            textAlign: "right",
+                            color: r.p.startsWith("+") ? "#F04452" : "#3182F6",
+                          }}
+                        >
+                          {r.p}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    fontSize: 14,
+                    fontWeight: 800,
+                    color: "#D4AF37",
+                    marginBottom: 8,
+                  }}
+                >
+                  <span>시간대별 프로그램 순매수 추이 [키움 0778]</span>
+                  <span
+                    className="num"
+                    style={{
+                      fontSize: 12,
+                      color: drawerDetail.progText.startsWith("+") ? "#F04452" : "#3182F6",
+                    }}
+                  >
+                    {drawerDetail.progText}
+                  </span>
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-end",
+                    gap: 8,
+                    height: 84,
+                    padding: 10,
+                    background: "#1A202B",
+                    borderRadius: 8,
+                    marginBottom: 14,
+                  }}
+                >
+                  {drawerDetail.prog.map((val, idx) => {
+                    const h = Math.min(100, Math.max(12, Math.abs(val)));
+                    const times = ["09:10", "09:40", "10:10", "10:40", "11:10", "현재"];
+                    return (
+                      <div
+                        key={idx}
+                        style={{
+                          flex: 1,
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "center",
+                          gap: 4,
+                          height: "100%",
+                          justifyContent: "flex-end",
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: "100%",
+                            height: `${h}%`,
+                            background: val >= 0 ? "#F04452" : "#3182F6",
+                            borderRadius: "3px 3px 0 0",
+                          }}
+                        />
+                        <span style={{ fontSize: 10, color: "#647084", fontWeight: 700 }}>
+                          {times[idx]}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div style={{ fontSize: 14, fontWeight: 800, color: "#D4AF37", marginBottom: 8 }}>
+                  단타로직 기술적 체크리스트
+                </div>
+                <div style={{ background: "#1A202B", padding: "10px 12px", borderRadius: 8 }}>
+                  {drawerDetail.checks.map((c, i) => (
+                    <div
+                      key={i}
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        padding: "7px 0",
+                        borderBottom: i < drawerDetail.checks.length - 1 ? "1px solid #252C3A" : "none",
+                        fontSize: 13,
+                      }}
+                    >
+                      <span style={{ fontWeight: 700 }}>{c.k}</span>
+                      <span
+                        style={{
+                          background: c.ok ? "rgba(16,185,129,0.14)" : "rgba(239,68,68,0.14)",
+                          color: c.ok ? "#6EE7B7" : "#FCA5A5",
+                          fontSize: 11.5,
+                          fontWeight: 800,
+                          padding: "2px 8px",
+                          borderRadius: 4,
+                        }}
+                      >
+                        {c.v}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
