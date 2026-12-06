@@ -5,7 +5,6 @@ import { evaluateSamsungPreMarket, getRealKospiSnapshot } from "@/lib/samsungEng
 
 export const dynamic = "force-dynamic";
 
-// 휴일/장 외 시간용: 네이버 금융 코스피(sosok=0)·코스닥(sosok=1) 전일 +4.0%↑ & 거래대금 200억↑ 엄격 필터링
 async function fetchNaverStrictRise(sosok, themeData) {
   try {
     const res = await fetch(`https://finance.naver.com/sise/sise_rise.naver?sosok=${sosok}`, {
@@ -40,7 +39,6 @@ async function fetchNaverStrictRise(sosok, themeData) {
       const valMillion = parseInt(volMillionRaw.replace(/,/g, ""), 10) || 0;
       const valEok = Math.round(valMillion / 100);
 
-      // 엄격한 본래 필터 유지: 등락률 +4.0% 이상 & 거래대금 200억 이상
       if (chgNum >= 4.0 && valEok >= 200) {
         const themes = themeData.stockToThemes[code] || ["전일상위수급"];
         items.push({
