@@ -2,6 +2,36 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 
+const DANTA_GUIDE_ITEMS = [
+  {
+    scoreNum: 78,
+    badge: "78점 · 🟢 적극 공략 (추세·수급 일치장)",
+    color: "#10B981",
+    bg: "rgba(16, 185, 129, 0.10)",
+    border: "rgba(16, 185, 129, 0.35)",
+    market: "KOSPI 20일선 상회 + 주도 테마·대장주 수급 집중",
+    action: "주도섹터 내 '대장주' 1등 종목 최우선 · 시초가 추격 대신 장중 눌림목(VWAP·5분봉 지지선) 돌파 진입",
+  },
+  {
+    scoreNum: 48,
+    badge: "48점 · 🟡 선별 대응 (역배열·순환매장)",
+    color: "#F59E0B",
+    bg: "rgba(245, 158, 11, 0.10)",
+    border: "rgba(245, 158, 11, 0.35)",
+    market: "지수는 20일선 하회 중이나 특정 테마로 단기 수급 쏠림 발생",
+    action: "거래대금 1~2위 대장주로만 압축 · 투입 비중 50% 축소 및 짧은 목표 수익률(스캘핑·단기 파동) 대응",
+  },
+  {
+    scoreNum: 30,
+    badge: "30점 · 🔴 관망 장세 (수급 공백·하락장)",
+    color: "#EF4444",
+    bg: "rgba(239, 68, 68, 0.10)",
+    border: "rgba(239, 68, 68, 0.35)",
+    market: "+4.0%↑ 강세 주도섹터 및 거래대금 쏠림 부재",
+    action: "억지 매매 시 손실 확률 급증 · 신규 진입 중단 및 현금 100% 관망으로 계좌 방어",
+  },
+];
+
 const SAMPLE_THEMES = [
   {
     t: "반도체·조선·전력",
@@ -302,6 +332,7 @@ export default function HomePage() {
   const [drawerDetail, setDrawerDetail] = useState(null);
   const [drawerLoading, setDrawerLoading] = useState(false);
   const [selectedCalendarCell, setSelectedCalendarCell] = useState(null);
+  const [showDantaGuide, setShowDantaGuide] = useState(false);
 
   const calendarInfo = useMemo(
     () => buildFourWeekCalendar(data?.stocks, data?.sectors),
@@ -332,6 +363,7 @@ export default function HomePage() {
 
   const openStockDrawer = async (stock) => {
     setSelectedCalendarCell(null);
+    setShowDantaGuide(false);
     setSelectedStock(stock);
     setDrawerLoading(true);
     setDrawerDetail(null);
@@ -370,6 +402,7 @@ export default function HomePage() {
   const isLive = data.mode === "KIWOOM_LIVE" || data.mode === "WEB_LIVE";
   const noLeaders = data.sectors.length === 0;
   const minValText = `${data.minValEok || 200}억`;
+  const currentScoreNum = data.intra.scoreNum ?? (noLeaders ? 30 : 78);
 
   return (
     <div
@@ -384,7 +417,7 @@ export default function HomePage() {
         overflowX: "hidden",
       }}
     >
-      {/* Top Header: 2단 분리 구조 (버튼 프레임 이탈 원천 차단) */}
+      {/* Top Header: 2단 분리 구조 */}
       <header
         style={{
           padding: "11px 12px 9px",
@@ -583,9 +616,10 @@ export default function HomePage() {
           width: "100%",
         }}
       >
-        {/* Left: 단타로직 */}
+        {/* Left: 단타로직 (터치 시 사용법·기준 안내 팝업 오픈) */}
         <div
-          onClick={() => setActiveTab("topValue")}
+          onClick={() => setShowDantaGuide(true)}
+          title="터치 시 단타로직 점수 기준 및 대응 가이드 보기"
           style={{
             minWidth: 0,
             background: "#13171F",
@@ -597,18 +631,35 @@ export default function HomePage() {
           }}
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 4, marginBottom: 8 }}>
-            <span
-              style={{
-                fontSize: "clamp(12px, 3.4vw, 13.5px)",
-                fontWeight: 800,
-                color: "#9CA6B8",
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-              }}
-            >
-              단타로직
-            </span>
+            <div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}>
+              <span
+                style={{
+                  fontSize: "clamp(12px, 3.4vw, 13.5px)",
+                  fontWeight: 800,
+                  color: "#9CA6B8",
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                }}
+              >
+                단타로직
+              </span>
+              <span
+                style={{
+                  fontSize: 9.5,
+                  fontWeight: 800,
+                  color: "#D4AF37",
+                  background: "rgba(212,175,55,0.14)",
+                  border: "1px solid rgba(212,175,55,0.35)",
+                  borderRadius: 999,
+                  padding: "0px 5px",
+                  lineHeight: "15px",
+                  flexShrink: 0,
+                }}
+              >
+                기준?
+              </span>
+            </div>
             <span
               style={{
                 fontSize: 10,
@@ -635,8 +686,16 @@ export default function HomePage() {
                 alignItems: "center",
                 justifyContent: "center",
                 fontSize: 16,
-                background: noLeaders ? "rgba(239,68,68,0.14)" : "rgba(16,185,129,0.14)",
-                border: noLeaders ? "2px solid #EF4444" : "2px solid #10B981",
+                background: noLeaders
+                  ? "rgba(239,68,68,0.14)"
+                  : data.intra.light === "🟢"
+                  ? "rgba(16,185,129,0.14)"
+                  : "rgba(245,158,11,0.14)",
+                border: noLeaders
+                  ? "2px solid #EF4444"
+                  : data.intra.light === "🟢"
+                  ? "2px solid #10B981"
+                  : "2px solid #F59E0B",
               }}
             >
               {data.intra.light}
@@ -1405,6 +1464,143 @@ export default function HomePage() {
             ))}
           </div>
         </section>
+      )}
+
+      {/* 단타로직 점수 기준 & 대응 가이드 Bottom Drawer */}
+      {showDantaGuide && (
+        <div
+          onClick={() => setShowDantaGuide(false)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,0.75)",
+            zIndex: 50,
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "flex-end",
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: "100%",
+              maxWidth: 520,
+              background: "#13171F",
+              borderTop: "1px solid #353F52",
+              borderRadius: "18px 18px 0 0",
+              padding: "16px 14px 26px",
+              maxHeight: "84vh",
+              overflowY: "auto",
+              overflowX: "hidden",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "flex-start",
+                gap: 8,
+                marginBottom: 12,
+                paddingBottom: 10,
+                borderBottom: "1px solid #252C3A",
+              }}
+            >
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 11.5, color: "#9CA6B8", fontWeight: 700 }}>
+                  단타로직 산출 기준 & 실전 대응법
+                </div>
+                <div style={{ fontSize: 17.5, fontWeight: 900, color: "#D4AF37", marginTop: 2 }}>
+                  현재 판정: {data.intra.score} ({data.intra.status})
+                </div>
+              </div>
+              <button
+                onClick={() => setShowDantaGuide(false)}
+                style={{
+                  background: "#1A202B",
+                  border: "1px solid #252C3A",
+                  color: "#9CA6B8",
+                  fontSize: 13,
+                  fontWeight: 800,
+                  padding: "5px 10px",
+                  borderRadius: 8,
+                  cursor: "pointer",
+                  flexShrink: 0,
+                }}
+              >
+                닫기
+              </button>
+            </div>
+
+            <div
+              style={{
+                fontSize: 12,
+                color: "#9CA6B8",
+                background: "#1A202B",
+                padding: "8px 10px",
+                borderRadius: 8,
+                marginBottom: 12,
+                lineHeight: 1.45,
+                wordBreak: "keep-all",
+              }}
+            >
+              <strong style={{ color: "#F3F5F8" }}>산출 원리:</strong> KOSPI 20일 이동평균선 위치와{" "}
+              <span style={{ color: "#D4AF37", fontWeight: 700 }}>+4.0%↑ & 거래대금 기준</span> 충족 주도섹터 유무를 결합해 매매 강도를 판정합니다.
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
+              {DANTA_GUIDE_ITEMS.map((item) => {
+                const isCurrent = item.scoreNum === currentScoreNum;
+                return (
+                  <div
+                    key={item.scoreNum}
+                    style={{
+                      background: isCurrent ? item.bg : "#1A202B",
+                      border: isCurrent ? `1.5px solid ${item.color}` : `1px solid ${item.border}`,
+                      borderRadius: 10,
+                      padding: "11px 12px",
+                      wordBreak: "keep-all",
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 6,
+                        marginBottom: 6,
+                      }}
+                    >
+                      <span style={{ fontSize: 13.5, fontWeight: 900, color: item.color }}>
+                        {item.badge}
+                      </span>
+                      {isCurrent && (
+                        <span
+                          style={{
+                            fontSize: 10,
+                            fontWeight: 900,
+                            background: item.color,
+                            color: "#050608",
+                            padding: "2px 6px",
+                            borderRadius: 4,
+                            flexShrink: 0,
+                          }}
+                        >
+                          현재 해당
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: 12, color: "#D1D6E0", marginBottom: 4, lineHeight: 1.45 }}>
+                      <strong style={{ color: "#9CA6B8" }}>• 시장 해석:</strong> {item.market}
+                    </div>
+                    <div style={{ fontSize: 12, color: "#F3F5F8", lineHeight: 1.45 }}>
+                      <strong style={{ color: "#D4AF37" }}>• 행동 지침:</strong> {item.action}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Calendar Date Detail Bottom Drawer */}

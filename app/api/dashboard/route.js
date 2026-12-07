@@ -220,6 +220,7 @@ export async function GET() {
     light: noLeaders ? "🔴" : above20 ? "🟢" : "🟡",
     tlClass: noLeaders ? "tl-red" : above20 ? "tl-green" : "tl-amber",
     score: `${intraScoreNum}점`,
+    scoreNum: intraScoreNum,
     status: noLeaders
       ? "주도섹터 없음 (관망)"
       : isAnyLive
