@@ -5,7 +5,20 @@ import { evaluateSamsungPreMarket, getRealKospiSnapshot } from "@/lib/samsungEng
 
 export const dynamic = "force-dynamic";
 
-async function fetchNaverStrictRise(sosok, themeData) {
+function checkIsKoreanMarketOpen() {
+  const now = new Date();
+  const kstOffset = 9 * 60 * 60 * 1000;
+  const kst = new Date(now.getTime() + now.getTimezoneOffset() * 60000 + kstOffset);
+  const day = kst.getDay();
+  if (day === 0 || day === 6) return { isOpen: false, isEarlyHour: false };
+
+  const hhmm = kst.getHours() * 100 + kst.getMinutes();
+  const isOpen = hhmm >= 900 && hhmm <= 1530;
+  const isEarlyHour = hhmm >= 900 && hhmm < 1000;
+  return { isOpen, isEarlyHour };
+}
+
+async function fetchNaverStrictRise(sosok, themeData, minValEok) {
   try {
     const res = await fetch(`https://finance.naver.com/sise/sise_rise.naver?sosok=${sosok}`, {
       headers: { "User-Agent": "Mozilla/5.0" },
@@ -39,19 +52,19 @@ async function fetchNaverStrictRise(sosok, themeData) {
       const valMillion = parseInt(volMillionRaw.replace(/,/g, ""), 10) || 0;
       const valEok = Math.round(valMillion / 100);
 
-      if (chgNum >= 4.0 && valEok >= 200) {
-        const themes = themeData.stockToThemes[code] || ["전일상위수급"];
+      if (chgNum >= 4.0 && valEok >= minValEok) {
+        const themes = themeData.stockToThemes[code] || ["주도수급"];
         items.push({
           code,
           name,
           themes,
-          leader: chgNum >= 10 && valEok >= 1000,
+          leader: chgNum >= 10 && valEok >= Math.max(500, minValEok * 3),
           price,
           chg: `+${chgNum.toFixed(2)}%`,
           chgNum,
           val: valEok >= 10000 ? `${(valEok / 10000).toFixed(2)}조` : `${valEok.toLocaleString()}억`,
           valNum: valEok,
-          signal: chgNum >= 8 && valEok >= 1500 ? "green" : "amber",
+          signal: chgNum >= 8 && valEok >= Math.max(800, minValEok * 4) ? "green" : "amber",
         });
       }
     }
@@ -61,10 +74,10 @@ async function fetchNaverStrictRise(sosok, themeData) {
   }
 }
 
-async function fetchLastSessionStrictStocks(themeData) {
+async function fetchNaverAllMarketsStrictRise(themeData, minValEok) {
   const [kospiItems, kosdaqItems] = await Promise.all([
-    fetchNaverStrictRise(0, themeData),
-    fetchNaverStrictRise(1, themeData),
+    fetchNaverStrictRise(0, themeData, minValEok),
+    fetchNaverStrictRise(1, themeData, minValEok),
   ]);
 
   const merged = [...kospiItems, ...kosdaqItems];
@@ -79,7 +92,11 @@ async function fetchLastSessionStrictStocks(themeData) {
 }
 
 export async function GET() {
-  let mode = "LIVE";
+  const { isOpen: isMarketOpen, isEarlyHour } = checkIsKoreanMarketOpen();
+  const minValEok = isMarketOpen ? (isEarlyHour ? 50 : 150) : 200;
+
+  let mode = "KIWOOM_LIVE";
+  let kiwoomNote = "";
   let stocks = [];
   const themeData = await getPublicThemeMapping();
 
@@ -91,10 +108,10 @@ export async function GET() {
     kospiChg: realKospi.kospiChg,
     kospiUp: realKospi.kospiUp,
     ma20: realKospi.ma20,
-    foreignFlow: "전일집계",
-    foreignUp: true,
-    instFlow: "전일집계",
-    instUp: true,
+    foreignFlow: realKospi.foreignFlow,
+    foreignUp: realKospi.foreignUp,
+    instFlow: realKospi.instFlow,
+    instUp: realKospi.instUp,
   };
 
   try {
@@ -125,32 +142,42 @@ export async function GET() {
           code,
           name,
           themes,
-          leader: chgNum >= 10 && valEok >= 1500,
+          leader: chgNum >= 10 && valEok >= Math.max(500, minValEok * 3),
           price: priceNum.toLocaleString(),
           chg: `${chgNum >= 0 ? "+" : ""}${chgNum.toFixed(2)}%`,
           chgNum,
           val: valEok >= 10000 ? `${(valEok / 10000).toFixed(2)}조` : `${valEok.toLocaleString()}억`,
           valNum: valEok,
-          signal: chgNum >= 7 && valEok >= 2000 ? "green" : "amber",
+          signal: chgNum >= 7 && valEok >= Math.max(800, minValEok * 4) ? "green" : "amber",
         };
       })
-      .filter((s) => s.code && s.chgNum >= 4.0 && s.valNum >= 300)
+      .filter((s) => s.code && s.chgNum >= 4.0 && s.valNum >= minValEok)
       .slice(0, 25);
 
     if (filtered.length > 0) {
       stocks = filtered;
+    } else if (isMarketOpen) {
+      mode = "WEB_LIVE";
+      kiwoomNote = "키움 응답 0건 → 실시간 웹수급 전환";
+      stocks = await fetchNaverAllMarketsStrictRise(themeData, minValEok);
     } else {
       mode = "OFFHOURS_REAL";
-      stocks = await fetchLastSessionStrictStocks(themeData);
+      stocks = await fetchNaverAllMarketsStrictRise(themeData, minValEok);
     }
-  } catch {
-    mode = "OFFHOURS_REAL";
-    stocks = await fetchLastSessionStrictStocks(themeData);
+  } catch (err) {
+    kiwoomNote = err?.message || "키움 IP 제한";
+    if (isMarketOpen) {
+      mode = "WEB_LIVE";
+      stocks = await fetchNaverAllMarketsStrictRise(themeData, minValEok);
+    } else {
+      mode = "OFFHOURS_REAL";
+      stocks = await fetchNaverAllMarketsStrictRise(themeData, minValEok);
+    }
   }
 
   const sectorMap = {};
   stocks.forEach((st) => {
-    const primaryTheme = st.themes[0] || "전일상위수급";
+    const primaryTheme = st.themes[0] || "주도수급";
     if (!sectorMap[primaryTheme]) {
       sectorMap[primaryTheme] = {
         name: primaryTheme,
@@ -187,37 +214,42 @@ export async function GET() {
   const above20 = realKospi.aboveMa20;
   const noLeaders = sectors.length === 0;
   const intraScoreNum = noLeaders ? 30 : above20 ? 78 : 48;
+  const isAnyLive = mode === "KIWOOM_LIVE" || mode === "WEB_LIVE";
+
   const intra = {
     light: noLeaders ? "🔴" : above20 ? "🟢" : "🟡",
     tlClass: noLeaders ? "tl-red" : above20 ? "tl-green" : "tl-amber",
     score: `${intraScoreNum}점`,
     status: noLeaders
       ? "주도섹터 없음 (관망)"
-      : mode === "LIVE"
+      : isAnyLive
       ? above20
         ? "적극 공략 구간"
         : "선별 대응 구간"
       : "전일 기준 · 개장대기",
     action: noLeaders
-      ? "+4.0%↑ 주도섹터 부재 · 무리한 진입 자제"
+      ? `+4.0%↑(${minValEok}억↑) 주도섹터 부재`
       : above20
       ? "20일선 상회 · 대장주 눌림목 대기"
       : "20일선 하회 · 보수적 분할 대응",
     bannerClass: noLeaders ? "alert-red" : above20 ? "alert-green" : "alert-amber",
     bannerText:
-      mode === "LIVE"
-        ? noLeaders
-          ? "🔴 장중 +4.0%↑ & 거래대금 300억↑ 충족 주도섹터 없음 — 관망 권장"
-          : `🟢 키움 실전 API 실시간 연동 중 (${kospiInfo.ma20})`
+      mode === "KIWOOM_LIVE"
+        ? `🟢 키움 실전 API 실시간 연동 중 (${kospiInfo.ma20})`
+        : mode === "WEB_LIVE"
+        ? `🟢 장중 실시간 웹수급 연동 중 (${kiwoomNote || "Vercel IP 우회"}) · KOSPI ${kospiInfo.kospi} (${kospiInfo.kospiChg})`
         : noLeaders
-        ? `🔴 전일 KOSPI ${kospiInfo.kospiChg} 여파 — +4.0%↑ 주도섹터 없음 (관망 장세)`
-        : `🟡 장 외 시간 (전일 기준) — 직전 영업일 실제 KOSPI(${kospiInfo.kospi}) 및 +4.0%↑ 수급 표시 중`,
+        ? `🔴 장 외 시간 (전일 기준) — +4.0%↑ 주도섹터 없음 (관망 장세)`
+        : `🟡 장 외 시간 (전일 기준) — 직전 영업일 KOSPI(${kospiInfo.kospi}) 및 +4.0%↑ 수급 표시 중`,
   };
 
   const samsung = await evaluateSamsungPreMarket();
 
   return NextResponse.json({
     mode,
+    isMarketOpen,
+    minValEok,
+    kiwoomNote,
     isCrashMarket,
     updatedAt: new Date().toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul" }),
     ...kospiInfo,

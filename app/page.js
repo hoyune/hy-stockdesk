@@ -296,6 +296,7 @@ function EmptyStateCard({ title, subtitle }) {
 export default function HomePage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState("topValue");
   const [selectedStock, setSelectedStock] = useState(null);
   const [drawerDetail, setDrawerDetail] = useState(null);
@@ -307,21 +308,25 @@ export default function HomePage() {
     [data?.stocks, data?.sectors]
   );
 
-  const loadDashboard = useCallback(async () => {
+  const loadDashboard = useCallback(async (isManual = false) => {
+    if (isManual) setRefreshing(true);
     try {
-      const res = await fetch("/api/dashboard", { cache: "no-store" });
+      const res = await fetch(`/api/dashboard?t=${Date.now()}`, { cache: "no-store" });
       const json = await res.json();
       setData(json);
     } catch (e) {
       console.error(e);
     } finally {
       setLoading(false);
+      if (isManual) {
+        setTimeout(() => setRefreshing(false), 350);
+      }
     }
   }, []);
 
   useEffect(() => {
-    loadDashboard();
-    const timer = setInterval(loadDashboard, 15000);
+    loadDashboard(false);
+    const timer = setInterval(() => loadDashboard(false), 15000);
     return () => clearInterval(timer);
   }, [loadDashboard]);
 
@@ -331,7 +336,7 @@ export default function HomePage() {
     setDrawerLoading(true);
     setDrawerDetail(null);
     try {
-      const res = await fetch(`/api/stock/${stock.code}`, { cache: "no-store" });
+      const res = await fetch(`/api/stock/${stock.code}?t=${Date.now()}`, { cache: "no-store" });
       const json = await res.json();
       setDrawerDetail(json);
     } catch (e) {
@@ -356,14 +361,15 @@ export default function HomePage() {
           fontWeight: 800,
         }}
       >
-        HY StockDesk 데이터 로딩 중...
+        HY StockDesk 실시간 시세 로딩 중...
       </div>
     );
   }
 
   const s = data.samsung;
-  const isLive = data.mode === "LIVE";
+  const isLive = data.mode === "KIWOOM_LIVE" || data.mode === "WEB_LIVE";
   const noLeaders = data.sectors.length === 0;
+  const minValText = `${data.minValEok || 200}억`;
 
   return (
     <div
@@ -378,10 +384,10 @@ export default function HomePage() {
         overflowX: "hidden",
       }}
     >
-      {/* Top Header */}
+      {/* Top Header: 2단 분리 구조 (버튼 프레임 이탈 원천 차단) */}
       <header
         style={{
-          padding: "14px 12px 11px",
+          padding: "11px 12px 9px",
           background: "#0B0D11",
           borderBottom: "1px solid #252C3A",
           position: "sticky",
@@ -390,8 +396,17 @@ export default function HomePage() {
           width: "100%",
         }}
       >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+        {/* 1층: 로고 + 금색 새로고침 버튼 */}
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 8,
+            marginBottom: 7,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
             <div
               style={{
                 width: 24,
@@ -411,7 +426,7 @@ export default function HomePage() {
             </div>
             <span
               style={{
-                fontSize: "clamp(16px, 4.5vw, 19px)",
+                fontSize: 18,
                 fontWeight: 800,
                 letterSpacing: "-0.03em",
                 whiteSpace: "nowrap",
@@ -420,21 +435,53 @@ export default function HomePage() {
               HY StockDesk
             </span>
           </div>
+
           <button
-            onClick={loadDashboard}
+            onClick={() => loadDashboard(true)}
+            disabled={refreshing}
+            title="최신 실시간 데이터 즉시 새로고침"
             style={{
               display: "flex",
               alignItems: "center",
-              gap: 5,
-              fontSize: "clamp(10.5px, 3vw, 12px)",
-              fontWeight: 700,
-              color: "#D4AF37",
-              background: "rgba(212,175,55,0.14)",
-              border: "1px solid rgba(212,175,55,0.35)",
-              padding: "4px 8px",
+              gap: 4,
+              fontSize: 12,
+              fontWeight: 800,
+              color: "#0B0D11",
+              background: "#D4AF37",
+              border: "none",
+              padding: "6px 11px",
               borderRadius: 999,
               cursor: "pointer",
+              whiteSpace: "nowrap",
               flexShrink: 0,
+            }}
+          >
+            <span className={refreshing ? "spin-icon" : ""}>↻</span>
+            <span>{refreshing ? "갱신중..." : "새로고침"}</span>
+          </button>
+        </div>
+
+        {/* 2층: 연동 상태 배지 + 필터 요약 */}
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 6,
+          }}
+        >
+          <div
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 5,
+              fontSize: 11,
+              fontWeight: 700,
+              color: isLive ? "#6EE7B7" : "#F59E0B",
+              background: isLive ? "rgba(16,185,129,0.12)" : "rgba(245,158,11,0.12)",
+              border: isLive ? "1px solid rgba(16,185,129,0.35)" : "1px solid rgba(245,158,11,0.35)",
+              padding: "3px 8px",
+              borderRadius: 999,
               whiteSpace: "nowrap",
             }}
           >
@@ -448,9 +495,13 @@ export default function HomePage() {
               }}
             />
             <span>
-              {isLive ? "LIVE" : "전일기준"} · {data.updatedAt}
+              {data.mode === "KIWOOM_LIVE" ? "키움LIVE" : data.mode === "WEB_LIVE" ? "장중실시간" : "전일기준"} · {data.updatedAt}
             </span>
-          </button>
+          </div>
+
+          <span style={{ fontSize: 11, color: "#647084", fontWeight: 700, whiteSpace: "nowrap" }}>
+            필터 +4.0%↑ · {minValText}↑
+          </span>
         </div>
       </header>
 
@@ -470,7 +521,7 @@ export default function HomePage() {
       >
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 10.5, color: "#647084", fontWeight: 600 }}>
-            KOSPI {!isLive && "(전일)"}
+            KOSPI {isLive ? "(실시간)" : "(전일)"}
           </div>
           <div
             className="num"
@@ -522,7 +573,7 @@ export default function HomePage() {
         </div>
       </div>
 
-      {/* Dual Engine Cards (minmax(0, 1fr)로 좌우 삐져나감 원천 차단) */}
+      {/* Dual Engine Cards */}
       <div
         style={{
           display: "grid",
@@ -565,7 +616,7 @@ export default function HomePage() {
                 padding: "2px 5px",
                 borderRadius: 4,
                 background: "#1A202B",
-                color: "#647084",
+                color: isLive ? "#10B981" : "#647084",
                 flexShrink: 0,
                 whiteSpace: "nowrap",
               }}
@@ -763,7 +814,7 @@ export default function HomePage() {
           padding: "0 8px",
           background: "#0B0D11",
           position: "sticky",
-          top: 52,
+          top: 72,
           zIndex: 20,
           width: "100%",
         }}
@@ -802,35 +853,33 @@ export default function HomePage() {
               <span style={{ fontSize: "clamp(14px, 4vw, 15.5px)", fontWeight: 800, whiteSpace: "nowrap" }}>
                 거래대금 상위 (+4.0%↑)
               </span>
-              {!isLive && (
-                <span
-                  style={{
-                    fontSize: 10.5,
-                    fontWeight: 800,
-                    padding: "2px 5px",
-                    borderRadius: 4,
-                    background: "rgba(245,158,11,0.16)",
-                    color: "#F59E0B",
-                    border: "1px solid rgba(245,158,11,0.35)",
-                    flexShrink: 0,
-                  }}
-                >
-                  전일
-                </span>
-              )}
+              <span
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: 800,
+                  padding: "2px 5px",
+                  borderRadius: 4,
+                  background: isLive ? "rgba(16,185,129,0.16)" : "rgba(245,158,11,0.16)",
+                  color: isLive ? "#10B981" : "#F59E0B",
+                  border: isLive ? "1px solid rgba(16,185,129,0.35)" : "1px solid rgba(245,158,11,0.35)",
+                  flexShrink: 0,
+                }}
+              >
+                {isLive ? "실시간" : "전일"}
+              </span>
             </div>
             <span style={{ fontSize: 11, color: "#647084", fontWeight: 600, flexShrink: 0 }}>터치 시 수급</span>
           </div>
 
           <FilterCriteriaBanner
             title="필터링 기준"
-            rules="등락률 +4.0% 이상 & 거래대금 200억 이상(장중 300억 이상) 충족 종목만 거래대금 순으로 표출 · 대장주 뱃지: +10%↑ & 1,000억↑"
+            rules={`등락률 +4.0% 이상 & 거래대금 ${minValText} 이상 충족 종목만 거래대금 순으로 표출 (09~10시 50억↑, 장중 150억↑, 장외 200억↑)`}
           />
 
           {data.stocks.length === 0 ? (
             <EmptyStateCard
               title="거래대금 상위 (+4.0%↑) 해당 종목 없음"
-              subtitle="등락률 +4.0% 이상 및 거래대금 200억 원 이상 기준을 동시에 충족한 종목이 없습니다."
+              subtitle={`등락률 +4.0% 이상 및 거래대금 ${minValText} 이상 기준을 동시에 충족한 종목이 없습니다.`}
             />
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -938,29 +987,27 @@ export default function HomePage() {
               <span style={{ fontSize: "clamp(14px, 4vw, 15.5px)", fontWeight: 800, whiteSpace: "nowrap" }}>
                 {isLive ? "당일 주도섹터" : "주도섹터 & 트리거 뉴스"}
               </span>
-              {!isLive && (
-                <span
-                  style={{
-                    fontSize: 10.5,
-                    fontWeight: 800,
-                    padding: "2px 5px",
-                    borderRadius: 4,
-                    background: "rgba(245,158,11,0.16)",
-                    color: "#F59E0B",
-                    border: "1px solid rgba(245,158,11,0.35)",
-                    flexShrink: 0,
-                  }}
-                >
-                  전일
-                </span>
-              )}
+              <span
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: 800,
+                  padding: "2px 5px",
+                  borderRadius: 4,
+                  background: isLive ? "rgba(16,185,129,0.16)" : "rgba(245,158,11,0.16)",
+                  color: isLive ? "#10B981" : "#F59E0B",
+                  border: isLive ? "1px solid rgba(16,185,129,0.35)" : "1px solid rgba(245,158,11,0.35)",
+                  flexShrink: 0,
+                }}
+              >
+                {isLive ? "실시간" : "전일"}
+              </span>
             </div>
             <span style={{ fontSize: 11, color: "#647084", fontWeight: 600, flexShrink: 0 }}>거래대금 순</span>
           </div>
 
           <FilterCriteriaBanner
             title="필터링 기준"
-            rules="대금상위(+4.0%↑ & 200억↑) 통과 종목들을 1순위 테마별로 묶어 합산 거래대금 순 정렬 · 충족 테마 부재 시 '주도섹터 없음' 표출"
+            rules={`대금상위(+4.0%↑ & ${minValText}↑) 통과 종목들을 1순위 테마별로 묶어 합산 거래대금 순 정렬 · 충족 테마 부재 시 '주도섹터 없음' 표출`}
           />
 
           {data.sectors.length === 0 ? (
@@ -1461,7 +1508,7 @@ export default function HomePage() {
                   wordBreak: "keep-all",
                 }}
               >
-                해당 일자는 +4.0%↑ & 거래대금 200억↑ 기준 충족 주도주가 없어 관망 처리된 날입니다.
+                해당 일자는 +4.0%↑ & 거래대금 기준 충족 주도주가 없어 관망 처리된 날입니다.
               </div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
