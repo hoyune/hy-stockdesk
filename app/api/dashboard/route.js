@@ -5,17 +5,31 @@ import { evaluateSamsungPreMarket, getRealKospiSnapshot } from "@/lib/samsungEng
 
 export const dynamic = "force-dynamic";
 
-function checkIsKoreanMarketOpen() {
+// 서버 인스턴스 생존 동안 직전 유효 장중/마감 스냅샷 보존
+let lastValidSnapshot = null;
+
+function getKstNow() {
   const now = new Date();
   const kstOffset = 9 * 60 * 60 * 1000;
-  const kst = new Date(now.getTime() + now.getTimezoneOffset() * 60000 + kstOffset);
+  return new Date(now.getTime() + now.getTimezoneOffset() * 60000 + kstOffset);
+}
+
+function getKstDateString(kstDate) {
+  const y = kstDate.getFullYear();
+  const m = String(kstDate.getMonth() + 1).padStart(2, "0");
+  const d = String(kstDate.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function checkIsKoreanMarketOpen() {
+  const kst = getKstNow();
   const day = kst.getDay();
-  if (day === 0 || day === 6) return { isOpen: false, isEarlyHour: false };
+  if (day === 0 || day === 6) return { isOpen: false, isEarlyHour: false, kst };
 
   const hhmm = kst.getHours() * 100 + kst.getMinutes();
   const isOpen = hhmm >= 900 && hhmm <= 1530;
   const isEarlyHour = hhmm >= 900 && hhmm < 1000;
-  return { isOpen, isEarlyHour };
+  return { isOpen, isEarlyHour, kst };
 }
 
 async function fetchNaverStrictRise(sosok, themeData, minValEok) {
@@ -92,12 +106,20 @@ async function fetchNaverAllMarketsStrictRise(themeData, minValEok) {
 }
 
 export async function GET() {
-  const { isOpen: isMarketOpen, isEarlyHour } = checkIsKoreanMarketOpen();
+  const { isOpen: isMarketOpen, isEarlyHour, kst } = checkIsKoreanMarketOpen();
+  const todayStr = getKstDateString(kst);
+
+  // 새 영업일 09:00 개장 이후에만 전일 서버 캐시 초기화
+  if (isMarketOpen && lastValidSnapshot && lastValidSnapshot.date !== todayStr) {
+    lastValidSnapshot = null;
+  }
+
   const minValEok = isMarketOpen ? (isEarlyHour ? 50 : 150) : 200;
 
   let mode = "KIWOOM_LIVE";
   let kiwoomNote = "";
   let stocks = [];
+  let snapshotLabel = "";
   const themeData = await getPublicThemeMapping();
 
   const realKospi = await getRealKospiSnapshot();
@@ -156,6 +178,10 @@ export async function GET() {
 
     if (filtered.length > 0) {
       stocks = filtered;
+      mode = isMarketOpen ? "KIWOOM_LIVE" : "OFFHOURS_SAVED";
+      snapshotLabel = isMarketOpen
+        ? `${todayStr} 장중 실시간`
+        : `${todayStr} 장마감 키움 확정 데이터`;
     } else if (isMarketOpen) {
       mode = "WEB_LIVE";
       kiwoomNote = "키움 응답 0건 → 실시간 웹수급 전환";
@@ -165,7 +191,7 @@ export async function GET() {
       stocks = await fetchNaverAllMarketsStrictRise(themeData, minValEok);
     }
   } catch (err) {
-    kiwoomNote = err?.message || "키움 IP 제한";
+    kiwoomNote = err?.message || "PC 프록시 오프라인";
     if (isMarketOpen) {
       mode = "WEB_LIVE";
       stocks = await fetchNaverAllMarketsStrictRise(themeData, minValEok);
@@ -173,6 +199,22 @@ export async function GET() {
       mode = "OFFHOURS_REAL";
       stocks = await fetchNaverAllMarketsStrictRise(themeData, minValEok);
     }
+  }
+
+  // 유효한 데이터가 수집되면 서버 메모리에 최신 마감 스냅샷 저장
+  if (stocks.length > 0) {
+    lastValidSnapshot = {
+      date: todayStr,
+      savedAt: kst.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }),
+      stocks,
+      kospiInfo,
+    };
+  } else if (!isMarketOpen && lastValidSnapshot && lastValidSnapshot.stocks?.length > 0) {
+    // 장 외 시간이고 PC가 꺼져 있으며 웹수급마저 비어 있을 때 직전 스냅샷 복원
+    stocks = lastValidSnapshot.stocks;
+    kospiInfo = lastValidSnapshot.kospiInfo || kospiInfo;
+    mode = "OFFHOURS_SAVED";
+    snapshotLabel = `${lastValidSnapshot.date} ${lastValidSnapshot.savedAt} 마감 기준 보존됨`;
   }
 
   const sectorMap = {};
@@ -227,7 +269,7 @@ export async function GET() {
       ? above20
         ? "적극 공략 구간"
         : "선별 대응 구간"
-      : "전일 기준 · 개장대기",
+      : "직전 장마감 기준 · 개장대기",
     action: noLeaders
       ? `+4.0%↑(${minValEok}억↑) 주도섹터 부재`
       : above20
@@ -239,9 +281,11 @@ export async function GET() {
         ? `🟢 키움 실전 API 실시간 연동 중 (${kospiInfo.ma20})`
         : mode === "WEB_LIVE"
         ? `🟢 장중 실시간 웹수급 연동 중 (${kiwoomNote || "Vercel IP 우회"}) · KOSPI ${kospiInfo.kospi} (${kospiInfo.kospiChg})`
+        : mode === "OFFHOURS_SAVED"
+        ? `🟡 장 외 시간 (PC 오프라인) — ${snapshotLabel || "직전 장마감 데이터"} 유지 중 (다음 개장 09:00 자동 갱신)`
         : noLeaders
         ? `🔴 장 외 시간 (전일 기준) — +4.0%↑ 주도섹터 없음 (관망 장세)`
-        : `🟡 장 외 시간 (전일 기준) — 직전 영업일 KOSPI(${kospiInfo.kospi}) 및 +4.0%↑ 수급 표시 중`,
+        : `🟡 장 외 시간 (직전 영업일 기준) — KOSPI(${kospiInfo.kospi}) 및 +4.0%↑ 마감 수급 유지 중`,
   };
 
   const samsung = await evaluateSamsungPreMarket();
@@ -252,7 +296,8 @@ export async function GET() {
     minValEok,
     kiwoomNote,
     isCrashMarket,
-    updatedAt: new Date().toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul" }),
+    snapshotDate: todayStr,
+    updatedAt: kst.toLocaleTimeString("ko-KR"),
     ...kospiInfo,
     intra,
     samsung,

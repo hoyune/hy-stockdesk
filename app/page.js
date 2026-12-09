@@ -341,12 +341,59 @@ export default function HomePage() {
 
   const loadDashboard = useCallback(async (isManual = false) => {
     if (isManual) setRefreshing(true);
+    const STORAGE_KEY = "hy_stockdesk_last_valid_v11";
     try {
       const res = await fetch(`/api/dashboard?t=${Date.now()}`, { cache: "no-store" });
       const json = await res.json();
-      setData(json);
+
+      if (json && Array.isArray(json.stocks) && json.stocks.length > 0) {
+        try {
+          localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify({
+              savedAt: new Date().toISOString(),
+              payload: json,
+            })
+          );
+        } catch {}
+        setData(json);
+      } else if (json && !json.isMarketOpen) {
+        let restored = false;
+        try {
+          const cachedRaw = localStorage.getItem(STORAGE_KEY);
+          if (cachedRaw) {
+            const parsed = JSON.parse(cachedRaw);
+            if (parsed?.payload?.stocks?.length > 0) {
+              setData({
+                ...parsed.payload,
+                isMarketOpen: false,
+                mode: "OFFHOURS_SAVED",
+                intra: {
+                  ...parsed.payload.intra,
+                  light: "🟡",
+                  tlClass: "tl-amber",
+                  status: "직전 장마감 기준 · 개장대기",
+                  bannerClass: "alert-amber",
+                  bannerText: `🟡 장 외 시간 (PC 오프라인) — 직전 장마감 저장 데이터(${parsed.payload.snapshotDate || ""} ${parsed.payload.updatedAt || ""}) 유지 중 (다음 개장 09:00 자동 갱신)`,
+                },
+              });
+              restored = true;
+            }
+          }
+        } catch {}
+        if (!restored) setData(json);
+      } else {
+        setData(json);
+      }
     } catch (e) {
       console.error(e);
+      try {
+        const cachedRaw = localStorage.getItem(STORAGE_KEY);
+        if (cachedRaw) {
+          const parsed = JSON.parse(cachedRaw);
+          if (parsed?.payload) setData(parsed.payload);
+        }
+      } catch {}
     } finally {
       setLoading(false);
       if (isManual) {
