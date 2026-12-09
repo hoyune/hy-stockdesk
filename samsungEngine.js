@@ -1,6 +1,72 @@
-// 삼성전자(005930) 장 개시 전 실행 포지션 판정 엔진 + 실시간/직전장 시세 연동
+// 삼성전자(005930) 장중 실시간 실행 포지션 판정 엔진
 
-async function fetchYahooChart(symbol, range = "2mo") {
+function getKstInfo() {
+  const now = new Date();
+  const kstOffset = 9 * 60 * 60 * 1000;
+  const kst = new Date(now.getTime() + now.getTimezoneOffset() * 60000 + kstOffset);
+  const y = kst.getFullYear();
+  const m = String(kst.getMonth() + 1).padStart(2, "0");
+  const d = String(kst.getDate()).padStart(2, "0");
+  const hhmm = kst.getHours() * 100 + kst.getMinutes();
+  const day = kst.getDay();
+  const isMarketHours = day >= 1 && day <= 5 && hhmm >= 900 && hhmm <= 1530;
+  const isOpeningNoise = isMarketHours && hhmm >= 900 && hhmm < 930;
+  const isClosingConfirm = isMarketHours && hhmm >= 1430 && hhmm <= 1520;
+  return {
+    kst,
+    dateKey: `${y}-${m}-${d}`,
+    hhmm,
+    isMarketHours,
+    isOpeningNoise,
+    isClosingConfirm,
+  };
+}
+
+// 네이버 금융에서 삼성전자(005930) 실시간 현재가·전일종가·시가·고가·저가·거래량 수집
+async function fetchNaverRealtimeSamsung() {
+  try {
+    const res = await fetch("https://finance.naver.com/item/main.naver?code=005930", {
+      headers: { "User-Agent": "Mozilla/5.0" },
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const buffer = await res.arrayBuffer();
+    const html = new TextDecoder("euc-kr").decode(buffer);
+
+    const noTodayMatch = html.match(/<p class="no_today">[\s\S]*?<span class="blind">([\d,]+)<\/span>/);
+    if (!noTodayMatch) return null;
+    const curPrice = parseInt(noTodayMatch[1].replace(/,/g, ""), 10);
+    if (!curPrice || isNaN(curPrice)) return null;
+
+    const extractField = (label) => {
+      const re = new RegExp(`${label}[\\s\\S]{0,140}?<span class="blind">([\\d,]+)<\\/span>`);
+      const m = html.match(re);
+      return m ? parseInt(m[1].replace(/,/g, ""), 10) : 0;
+    };
+
+    const prevClose = extractField("전일") || curPrice;
+    const openPrice = extractField("시가") || curPrice;
+    const highPrice = extractField("고가") || Math.max(curPrice, openPrice);
+    const lowPrice = extractField("저가") || Math.min(curPrice, openPrice);
+    const volume = extractField("거래량") || 0;
+
+    const chgPct = prevClose > 0 ? Number((((curPrice - prevClose) / prevClose) * 100).toFixed(2)) : 0;
+
+    return {
+      curPrice,
+      prevClose,
+      openPrice,
+      highPrice,
+      lowPrice,
+      volume,
+      chgPct,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchYahooChart(symbol, range = "4mo") {
   try {
     const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=${range}`;
     const res = await fetch(url, {
@@ -12,14 +78,45 @@ async function fetchYahooChart(symbol, range = "2mo") {
     const result = json?.chart?.result?.[0];
     if (!result) return null;
 
-    const metaPrice = result.meta?.regularMarketPrice;
-    const rawCloses = result.indicators?.quote?.[0]?.close || [];
-    const closes = rawCloses.filter((v) => v != null);
-    if (closes.length < 2) return null;
+    const quote = result.indicators?.quote?.[0] || {};
+    const rawCloses = quote.close || [];
+    const rawHighs = quote.high || [];
+    const rawLows = quote.low || [];
+    const rawVolumes = quote.volume || [];
 
+    const validRows = [];
+    for (let i = 0; i < rawCloses.length; i++) {
+      if (rawCloses[i] != null) {
+        validRows.push({
+          close: rawCloses[i],
+          high: rawHighs[i] ?? rawCloses[i],
+          low: rawLows[i] ?? rawCloses[i],
+          volume: rawVolumes[i] ?? 0,
+        });
+      }
+    }
+    if (validRows.length < 2) return null;
+
+    const closes = validRows.map((r) => r.close);
+    const metaPrice = result.meta?.regularMarketPrice;
     const last = metaPrice || closes[closes.length - 1];
     const prev = result.meta?.chartPreviousClose || closes[closes.length - 2];
     const chgPct = Number((((last - prev) / prev) * 100).toFixed(2));
+
+    const slope3 =
+      closes.length >= 4
+        ? Number((((closes[closes.length - 1] - closes[closes.length - 4]) / closes[closes.length - 4]) * 100).toFixed(2))
+        : 0;
+
+    const recent20 = validRows.slice(-20);
+    const swingHigh20 = Math.max(...recent20.map((r) => r.high));
+    const swingLow20 = Math.min(...recent20.map((r) => r.low));
+
+    const lastVol = validRows[validRows.length - 1]?.volume || 0;
+    const prevVol = validRows[validRows.length - 2]?.volume || lastVol;
+    const avgVol20 =
+      recent20.reduce((acc, r) => acc + r.volume, 0) / Math.max(1, recent20.length);
+    const volRatioPct = avgVol20 > 0 ? Math.round((lastVol / avgVol20) * 100) : 100;
 
     const calcMA = (n) => {
       if (closes.length < n) return last;
@@ -28,16 +125,73 @@ async function fetchYahooChart(symbol, range = "2mo") {
     };
 
     return {
+      closes,
       last,
       prev,
       chgPct,
       ma3: calcMA(3),
+      ma5: calcMA(5),
       ma20: calcMA(20),
       ma55: calcMA(55),
+      swingHigh20,
+      swingLow20,
+      slope3,
+      volRatioPct,
+      volExpanding: lastVol > prevVol && volRatioPct >= 100,
     };
   } catch {
     return null;
   }
+}
+
+// 실시간 현재가를 반영해 이평선(3·5·20·55일)과 14일 RSI를 즉시 재계산
+function computeDynamicTechnicals(closes, livePrice, prevFallback) {
+  if (!closes || closes.length === 0) {
+    return {
+      ma3: livePrice,
+      ma5: livePrice,
+      ma20: livePrice,
+      ma55: livePrice,
+      rsi14: 50,
+    };
+  }
+  const series = [...closes];
+  if (livePrice > 0) {
+    series[series.length - 1] = livePrice;
+  }
+
+  const calcMA = (n) => {
+    if (series.length < n) return livePrice || prevFallback;
+    const slice = series.slice(-n);
+    return slice.reduce((a, b) => a + b, 0) / n;
+  };
+
+  let rsi14 = 50;
+  if (series.length >= 15) {
+    let gains = 0;
+    let losses = 0;
+    const startIdx = series.length - 14;
+    for (let i = startIdx; i < series.length; i++) {
+      const diff = series[i] - series[i - 1];
+      if (diff >= 0) gains += diff;
+      else losses += Math.abs(diff);
+    }
+    const avgGain = gains / 14;
+    const avgLoss = losses / 14;
+    if (avgLoss === 0) rsi14 = 100;
+    else {
+      const rs = avgGain / avgLoss;
+      rsi14 = Number((100 - 100 / (1 + rs)).toFixed(1));
+    }
+  }
+
+  return {
+    ma3: calcMA(3),
+    ma5: calcMA(5),
+    ma20: calcMA(20),
+    ma55: calcMA(55),
+    rsi14,
+  };
 }
 
 export async function fetchNaverLiveKospiAndFlow() {
@@ -106,7 +260,7 @@ export async function fetchNaverLiveKospiAndFlow() {
 
 export async function getRealKospiSnapshot() {
   const [yahooKospi, naverLive] = await Promise.all([
-    fetchYahooChart("^KS11", "2mo"),
+    fetchYahooChart("^KS11", "3mo"),
     fetchNaverLiveKospiAndFlow(),
   ]);
 
@@ -155,134 +309,4 @@ export async function getRealKospiSnapshot() {
     ma20: aboveMa20
       ? `20일선 상회 (+${Math.abs(Number(diffMa20Pct))}%)`
       : `20일선 하회 (-${Math.abs(Number(diffMa20Pct))}%)`,
-    aboveMa20,
-    foreignFlow: "장외집계",
-    foreignUp: true,
-    instFlow: "장외집계",
-    instUp: true,
-  };
-}
-
-export async function evaluateSamsungPreMarket(kiwoomSamsungData = null) {
-  const [secChart, sox, nvda, mu, usdkrw] = await Promise.all([
-    fetchYahooChart("005930.KS", "3mo"),
-    fetchYahooChart("^SOX", "1mo"),
-    fetchYahooChart("NVDA", "1mo"),
-    fetchYahooChart("MU", "1mo"),
-    fetchYahooChart("KRW=X", "1mo"),
-  ]);
-
-  const basePrice = Math.round(kiwoomSamsungData?.curPrice || secChart?.last || 0);
-  const ma3 = Math.round(secChart?.ma3 || basePrice);
-  const ma20 = Math.round(secChart?.ma20 || basePrice);
-  const secChg = secChart?.chgPct ?? 0;
-
-  const soxChg = sox?.chgPct ?? 0;
-  const nvdaChg = nvda?.chgPct ?? 0;
-  const muChg = mu?.chgPct ?? 0;
-  const fxRate = usdkrw?.last ? Math.round(usdkrw.last * 10) / 10 : 0;
-
-  const foreignNetTrillion = kiwoomSamsungData?.foreignNetTrillion ?? 0;
-  const nonArbTrillion = kiwoomSamsungData?.nonArbTrillion ?? 0;
-  const tripleReverse = foreignNetTrillion >= 1.0 && nonArbTrillion >= 1.0 && soxChg >= 3.0;
-  const downInflection = (basePrice > 0 && basePrice < ma3 && secChg <= -3.0) || (soxChg <= -3.0 && fxRate >= 1410);
-
-  let light = "🟡";
-  let tlClass = "tl-amber";
-  let alloc = "주식 50%";
-  let cash = "현금 50%";
-  let status = "관망 및 분할 대응";
-  let trigger = basePrice >= ma20 ? "20일선 상단 지지 확인 중" : "20일선 하회 · 지지력 테스트";
-
-  if (downInflection) {
-    light = "🔴";
-    tlClass = "tl-red";
-    alloc = "주식 20%";
-    cash = "현금 80%";
-    status = "리스크 관리 · 선제 축소";
-    trigger = "조기 하방 변곡 경계 (현금 80% 방어)";
-  } else if (tripleReverse || (soxChg >= 1.8 && basePrice >= ma20)) {
-    light = "🟢";
-    tlClass = "tl-green";
-    alloc = "주식 80%";
-    cash = "현금 20%";
-    status = "공격적 매수 확대";
-    trigger = tripleReverse ? "수급반전 3박자 충족 (+1단계 상향)" : "반도체 강세 · 20일선 안착 우호";
-  }
-
-  return {
-    light,
-    tlClass,
-    alloc,
-    cash,
-    status,
-    trigger,
-    vkospiCap: false,
-    tranches: [
-      { step: "1차 현재·종가", price: basePrice ? `${basePrice.toLocaleString()}원` : "확인중", ratio: light === "🟢" ? "비중 40%" : "비중 20%" },
-      { step: "2차 실제 3일선", price: ma3 ? `${ma3.toLocaleString()}원` : "확인중", ratio: light === "🟢" ? "비중 25%" : "비중 15%" },
-      { step: "3차 실제 20일선", price: ma20 ? `${ma20.toLocaleString()}원` : "확인중", ratio: "비중 15%" },
-    ],
-    inflection: [
-      {
-        label: "수급 반전 3박자 (외인1조↑+비차익1조↑+SOX+3%↑)",
-        ok: tripleReverse,
-        badge: tripleReverse ? "3박자 충족 (상향보정)" : `SOX ${soxChg >= 0 ? "+" : ""}${soxChg}%`,
-      },
-      {
-        label: "조기 상방 변곡: 간밤 반도체(SOX·NVDA·MU) 동반 강세",
-        ok: soxChg > 0 && nvdaChg > 0,
-        badge: `SOX ${soxChg >= 0 ? "+" : ""}${soxChg}% / NVDA ${nvdaChg >= 0 ? "+" : ""}${nvdaChg}%`,
-      },
-      {
-        label: "조기 하방 변곡: 3일선 이탈 및 급락 여부",
-        ok: !downInflection,
-        badge: downInflection ? "하방 변곡 경고" : `삼성 ${secChg >= 0 ? "+" : ""}${secChg}%`,
-      },
-      {
-        label: "이평선 배열 상태 (현재가 vs 20일선)",
-        ok: basePrice >= ma20,
-        badge: basePrice >= ma20 ? "20일선 상회" : "20일선 하회",
-      },
-    ],
-    core: [
-      {
-        title: "핵심1 · 실제 시세 및 이평선(3일/20일)",
-        val: `${basePrice.toLocaleString()}원 (${secChg >= 0 ? "+" : ""}${secChg}%)`,
-        desc: `실제 3일선 ${ma3.toLocaleString()}원 / 실제 20일선 ${ma20.toLocaleString()}원 기준 산출`,
-      },
-      {
-        title: "핵심2 · 키움 현물·비차익 수급 연동",
-        val: kiwoomSamsungData ? `외인 ${foreignNetTrillion}조` : "실시간 수급 모니터링",
-        desc: "키움 REST API 연동 또는 실시간 웹 수급 자동 반영",
-      },
-    ],
-    sub: [
-      {
-        title: "보조1 · SOX / MU / NVDA 실제 마감 등락률",
-        val: `SOX ${soxChg >= 0 ? "+" : ""}${soxChg}% · MU ${muChg >= 0 ? "+" : ""}${muChg}%`,
-        desc: `엔비디아(${nvdaChg >= 0 ? "+" : ""}${nvdaChg}%) 포함 야후 파이낸스 실제 종가`,
-      },
-      {
-        title: "보조2 · 원/달러(USD/KRW) 실제 환율",
-        val: fxRate ? `${fxRate.toLocaleString()}원` : "조회 중",
-        desc: fxRate && fxRate < 1400 ? "환율 안정권 — 외인 수급 유입 우호" : "환율 상단 경계 구간",
-      },
-      {
-        title: "보조3 · VKOSPI 변동성 지수",
-        val: "장중 연동",
-        desc: "40 이상 급등 시 최대 주식 비중 65% 상한 제한 규칙 적용",
-      },
-      {
-        title: "보조4 · 신용융자 및 대차잔고 추이",
-        val: "모니터링 중",
-        desc: "공매도 대차잔고 급증 및 반대매매 경계 구간 점검",
-      },
-      {
-        title: "보조5 · 자사주 수급 및 HBM·D램 업황",
-        val: "반도체 업황 반영",
-        desc: "HBM3E 12단 공급 및 범용 D램 고정거래가 추이 반영",
-      },
-    ],
-  };
-}
+    aboveMa
