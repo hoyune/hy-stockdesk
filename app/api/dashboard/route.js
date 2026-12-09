@@ -76,7 +76,7 @@ function applyAdaptiveThreshold(rawItems, baseMinValEok) {
   };
 }
 
-// 네이버 모바일 증권 JSON API로 코스피/코스닥 상승 종목 직접 조회 (장마감 후에도 안정 작동)
+// 네이버 모바일 증권 JSON API로 코스피/코스닥 상승 종목 직접 조회
 async function fetchNaverMobileUpStocks(market, themeData) {
   try {
     const url = `https://m.stock.naver.com/api/stocks/up/${market}?page=1&pageSize=60`;
@@ -100,7 +100,6 @@ async function fetchNaverMobileUpStocks(market, themeData) {
       const priceNum = Number(String(st.closePrice || "0").replace(/,/g, "")) || 0;
       const chgNum = parseFloat(String(st.fluctuationsRatio || "0").replace(/[+%]/g, "")) || 0;
 
-      // accumulatedTradingValue는 보통 '백만' 단위 숫자 문자열로 내려옴
       let valMillion = Number(String(st.accumulatedTradingValue || "0").replace(/,/g, "")) || 0;
       if (valMillion === 0 && st.accumulatedTradingVolume && priceNum > 0) {
         const vol = Number(String(st.accumulatedTradingVolume).replace(/,/g, "")) || 0;

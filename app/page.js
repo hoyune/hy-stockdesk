@@ -350,7 +350,7 @@ export default function HomePage() {
 
   const loadDashboard = useCallback(async (isManual = false) => {
     if (isManual) setRefreshing(true);
-    const STORAGE_KEY = "hy_stockdesk_last_valid_v14";
+    const STORAGE_KEY = "hy_stockdesk_last_valid_v15";
     try {
       const res = await fetch(`/api/dashboard?t=${Date.now()}`, { cache: "no-store" });
       const json = await res.json();
@@ -376,6 +376,7 @@ export default function HomePage() {
               const relaxSuffix = parsed.payload.relaxLabel ? ` · ${parsed.payload.relaxLabel}` : "";
               setData({
                 ...parsed.payload,
+                samsung: json.samsung || parsed.payload.samsung,
                 isMarketOpen: false,
                 mode: "OFFHOURS_SAVED",
                 intra: {
@@ -478,6 +479,7 @@ export default function HomePage() {
         overflowX: "hidden",
       }}
     >
+      {/* Top Header: 2단 분리 구조 */}
       <header
         style={{
           padding: "11px 12px 9px",
@@ -603,6 +605,7 @@ export default function HomePage() {
         </div>
       </header>
 
+      {/* Market Regime Strip */}
       <div
         style={{
           display: "grid",
@@ -670,6 +673,7 @@ export default function HomePage() {
         </div>
       </div>
 
+      {/* Dual Engine Cards */}
       <div
         style={{
           display: "grid",
@@ -679,6 +683,7 @@ export default function HomePage() {
           width: "100%",
         }}
       >
+        {/* Left: 단타로직 */}
         <div
           onClick={() => setShowDantaGuide(true)}
           title="터치 시 단타로직 점수 기준 및 대응 가이드 보기"
@@ -806,6 +811,7 @@ export default function HomePage() {
           </div>
         </div>
 
+        {/* Right: 삼성전자 005930 */}
         <div
           onClick={() => setActiveTab("samsung")}
           style={{
@@ -843,7 +849,7 @@ export default function HomePage() {
                 whiteSpace: "nowrap",
               }}
             >
-              장전확정
+              {data.isMarketOpen ? "장중실시간" : "직전장기준"}
             </span>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, minWidth: 0 }}>
@@ -857,8 +863,18 @@ export default function HomePage() {
                 alignItems: "center",
                 justifyContent: "center",
                 fontSize: 16,
-                background: s.light === "🔴" ? "rgba(239,68,68,0.14)" : "rgba(245,158,11,0.14)",
-                border: s.light === "🔴" ? "2px solid #EF4444" : "2px solid #F59E0B",
+                background:
+                  s.light === "🔴"
+                    ? "rgba(239,68,68,0.14)"
+                    : s.light === "🟢"
+                    ? "rgba(16,185,129,0.14)"
+                    : "rgba(245,158,11,0.14)",
+                border:
+                  s.light === "🔴"
+                    ? "2px solid #EF4444"
+                    : s.light === "🟢"
+                    ? "2px solid #10B981"
+                    : "2px solid #F59E0B",
               }}
             >
               {s.light}
@@ -909,6 +925,7 @@ export default function HomePage() {
         </div>
       </div>
 
+      {/* Alert Banner */}
       <div
         style={{
           margin: "4px 12px 10px",
@@ -925,6 +942,7 @@ export default function HomePage() {
         {data.intra.bannerText}
       </div>
 
+      {/* Navigation Tabs */}
       <nav
         style={{
           display: "grid",
@@ -964,6 +982,7 @@ export default function HomePage() {
         ))}
       </nav>
 
+      {/* TAB 1: 대금상위 */}
       {activeTab === "topValue" && (
         <section style={{ padding: "12px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 8 }}>
@@ -993,7 +1012,7 @@ export default function HomePage() {
             title={isRelaxed ? `완화 기준 적용 · ${data.relaxLabel}` : "필터링 기준"}
             rules={
               isRelaxed
-                ? `기본 기준(${data.baseMinValEok || 200}억↑) 충족 종목이 0개여서 자동 1차 완화 기준(${minValText})으로 추출된 결과입니다.`
+                ? `기본 기준(${data.baseMinValEok || 200}억↑) 충족 종목이 0개여서 자동 완화 기준(${minValText})으로 추출된 결과입니다.`
                 : `등락률 +4.0% 이상 & 거래대금 ${minValText} 충족 종목만 거래대금 순으로 표출 (09~10시 50억↑, 장중 150억↑, 장외 200억↑ · 0개 시 100억↑ 자동 완화)`
             }
           />
@@ -1101,6 +1120,7 @@ export default function HomePage() {
         </section>
       )}
 
+      {/* TAB 2: 주도섹터 */}
       {activeTab === "sectors" && (
         <section style={{ padding: "12px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 8 }}>
@@ -1130,7 +1150,7 @@ export default function HomePage() {
             title={isRelaxed ? `완화 기준 적용 · ${data.relaxLabel}` : "필터링 기준"}
             rules={
               isRelaxed
-                ? `기본(${data.baseMinValEok || 200}억↑) 충족 종목 부재로 1차 완화(${minValText}) 통과 종목들을 테마별로 합산한 주도섹터입니다.`
+                ? `기본(${data.baseMinValEok || 200}억↑) 충족 종목 부재로 완화 기준(${minValText}) 통과 종목들을 테마별로 합산한 주도섹터입니다.`
                 : `대금상위(+4.0%↑ & ${minValText}) 통과 종목들을 1순위 테마별로 묶어 합산 거래대금 순 정렬 · 0개 시 100억↑ 자동 완화`
             }
           />
@@ -1228,13 +1248,15 @@ export default function HomePage() {
         </section>
       )}
 
+      {/* TAB 3: 삼성전자 005930 */}
       {activeTab === "samsung" && (
         <section style={{ padding: "12px" }}>
           <FilterCriteriaBanner
             title="판정 기준"
-            rules="핵심2종(3일·20일 이평선 배열 + 키움 외인·비차익 수급) & 보조5종(SOX·NVDA·MU·환율·VKOSPI) 기반 장전 주식/현금 비중 자동 산출"
+            rules="장중 실시간 가격(시가·3·5·20·55일선)·잠정 수급(외인·기관·자사주·비차익·선물)·대외 변수(NQ선물·SOX·NVDA·MU·환율·VKOSPI) 기반 실행 포지션 판정 (투자 책임 없음)"
           />
 
+          {/* 1. 최상단 신호등 & 목표 비중 배너 */}
           <div
             style={{
               background: "#13171F",
@@ -1253,17 +1275,58 @@ export default function HomePage() {
                 fontSize: "clamp(13px, 3.6vw, 14.5px)",
                 fontWeight: 800,
                 color: "#D4AF37",
-                marginBottom: 8,
+                marginBottom: 6,
               }}
             >
-              <span>당일 목표 포트폴리오 비중</span>
-              <span style={{ fontSize: 12, color: "#F3F5F8", flexShrink: 0 }}>
-                {s.alloc} : {s.cash}
+              <span>
+                {s.light} 목표 포트폴리오 ({s.alloc} : {s.cash})
+              </span>
+              <span style={{ fontSize: 11, color: "#9CA6B8", flexShrink: 0 }}>
+                {s.lockedAt}
               </span>
             </div>
-            <div style={{ fontSize: 13, color: "#9CA6B8", marginBottom: 10, wordBreak: "keep-all" }}>
-              판정 요약: <strong style={{ color: "#F3F5F8" }}>{s.status}</strong> — {s.trigger}
+            <div style={{ fontSize: 13, color: "#9CA6B8", marginBottom: 4, wordBreak: "keep-all" }}>
+              핵심 판정: <strong style={{ color: "#F3F5F8" }}>{s.status}</strong> — {s.trigger}
             </div>
+            <div style={{ fontSize: 11.5, color: "#D4AF37", fontWeight: 700, marginBottom: 10 }}>
+              레짐 상태: {s.regimeMode}
+            </div>
+
+            {/* 2. 장중 실행 액션 가이드 (지금 당장 할 행동 / 장 마감 전 확인 조건) */}
+            {s.actionGuide && (
+              <div
+                style={{
+                  background: "#1A202B",
+                  border: "1px solid #252C3A",
+                  borderRadius: 8,
+                  padding: "10px 11px",
+                  marginBottom: 10,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 7,
+                  wordBreak: "keep-all",
+                }}
+              >
+                <div style={{ fontSize: 12.5, lineHeight: 1.45 }}>
+                  <span style={{ color: "#10B981", fontWeight: 800, marginRight: 6 }}>
+                    ▶ 지금 당장 할 행동:
+                  </span>
+                  <span style={{ color: "#F3F5F8", fontWeight: 600 }}>
+                    {s.actionGuide.nowAction}
+                  </span>
+                </div>
+                <div style={{ fontSize: 12.5, lineHeight: 1.45, borderTop: "1px dashed #252C3A", paddingTop: 7 }}>
+                  <span style={{ color: "#F59E0B", fontWeight: 800, marginRight: 6 }}>
+                    ▶ 장 마감(15:00~15:20) 확인 조건:
+                  </span>
+                  <span style={{ color: "#D1D6E0", fontWeight: 600 }}>
+                    {s.actionGuide.closingCheck}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* 분할 매수/방어 가격대 */}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>
               {s.tranches.map((t) => (
                 <div
@@ -1298,6 +1361,7 @@ export default function HomePage() {
             </div>
           </div>
 
+          {/* 3. 장중 선행 변곡 & 수급 반전 판정 */}
           <div
             style={{
               background: "#13171F",
@@ -1319,8 +1383,8 @@ export default function HomePage() {
                 marginBottom: 8,
               }}
             >
-              <span>선행·미세 변곡 & 수급 반전 판정</span>
-              <span style={{ fontSize: 10.5, color: "#647084", flexShrink: 0 }}>후행 배제</span>
+              <span>장중 선행 변곡 & 수급 반전 원칙</span>
+              <span style={{ fontSize: 10.5, color: "#647084", flexShrink: 0 }}>실시간 체크</span>
             </div>
             {s.inflection.map((item) => (
               <div
@@ -1354,6 +1418,7 @@ export default function HomePage() {
             ))}
           </div>
 
+          {/* 4. 장중 가격·모멘텀 & 잠정 수급 요약 */}
           <div
             style={{
               background: "#13171F",
@@ -1364,7 +1429,7 @@ export default function HomePage() {
             }}
           >
             <div style={{ fontSize: 14, fontWeight: 800, color: "#D4AF37", marginBottom: 8 }}>
-              핵심 기준 (2종) 정량 점검
+              장중 가격·이평선 & 잠정 수급 요약
             </div>
             {s.core.map((c) => (
               <div key={c.title} style={{ padding: "8px 0", borderBottom: "1px solid #252C3A" }}>
@@ -1388,6 +1453,7 @@ export default function HomePage() {
             ))}
           </div>
 
+          {/* 5. 대외·변동성 변수 요약 */}
           <div
             style={{
               background: "#13171F",
@@ -1397,7 +1463,7 @@ export default function HomePage() {
             }}
           >
             <div style={{ fontSize: 14, fontWeight: 800, color: "#D4AF37", marginBottom: 8 }}>
-              보조 지표 기준 (5종) 정량 점검
+              대외·변동성 변수 (NQ선물·SOX·환율·VKOSPI)
             </div>
             {s.sub.map((b) => (
               <div key={b.title} style={{ padding: "8px 0", borderBottom: "1px solid #252C3A" }}>
@@ -1421,6 +1487,7 @@ export default function HomePage() {
         </section>
       )}
 
+      {/* TAB 4: 캘린더 */}
       {activeTab === "calendar" && (
         <section style={{ padding: "12px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 8 }}>
@@ -1530,6 +1597,7 @@ export default function HomePage() {
         </section>
       )}
 
+      {/* 단타로직 점수 기준 & 대응 가이드 Bottom Drawer */}
       {showDantaGuide && (
         <div
           onClick={() => setShowDantaGuide(false)}
@@ -1666,6 +1734,7 @@ export default function HomePage() {
         </div>
       )}
 
+      {/* Calendar Date Detail Bottom Drawer */}
       {selectedCalendarCell && (
         <div
           onClick={() => setSelectedCalendarCell(null)}
@@ -1852,6 +1921,7 @@ export default function HomePage() {
         </div>
       )}
 
+      {/* Bottom Drawer for 1051 & 0778 */}
       {selectedStock && (
         <div
           onClick={() => setSelectedStock(null)}

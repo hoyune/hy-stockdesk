@@ -2,7 +2,7 @@ import "./globals.css";
 
 export const metadata = {
   title: "HY StockDesk — Institutional Trading Terminal",
-  description: "키움 REST API 기반 장중 단타로직 & 삼성전자 005930 장 개시 전 신호등 대시보드",
+  description: "키움 REST API 기반 장중 단타로직 & 삼성전자 005930 장중 실시간 실행 포지션 대시보드",
 };
 
 export const viewport = {
