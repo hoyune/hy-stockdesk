@@ -9,8 +9,17 @@ const DANTA_GUIDE_ITEMS = [
     color: "#10B981",
     bg: "rgba(16, 185, 129, 0.10)",
     border: "rgba(16, 185, 129, 0.35)",
-    market: "KOSPI 20일선 상회 + 주도 테마·대장주 수급 집중",
+    market: "KOSPI 20일선 상회 + 기본 거래대금(150~200억↑) 충족 주도섹터 집중",
     action: "주도섹터 내 '대장주' 1등 종목 최우선 · 시초가 추격 대신 장중 눌림목(VWAP·5분봉 지지선) 돌파 진입",
+  },
+  {
+    scoreNum: 68,
+    badge: "68점 · 🟢 기준 완화 공략 (1차 100억↑ / 상위 10종목)",
+    color: "#10B981",
+    bg: "rgba(16, 185, 129, 0.08)",
+    border: "rgba(16, 185, 129, 0.30)",
+    market: "KOSPI 20일선 상회 중이나 기본 거래대금 충족 종목이 0개여서 100억↑(또는 상위 10개)로 기준을 완화한 장세",
+    action: "유동성이 상대적으로 얇은 중소형 테마 중심이므로 대장주 1종목 압축 및 비중 60~70% 수준으로 분할 대응",
   },
   {
     scoreNum: 48,
@@ -341,7 +350,7 @@ export default function HomePage() {
 
   const loadDashboard = useCallback(async (isManual = false) => {
     if (isManual) setRefreshing(true);
-    const STORAGE_KEY = "hy_stockdesk_last_valid_v11";
+    const STORAGE_KEY = "hy_stockdesk_last_valid_v14";
     try {
       const res = await fetch(`/api/dashboard?t=${Date.now()}`, { cache: "no-store" });
       const json = await res.json();
@@ -364,6 +373,7 @@ export default function HomePage() {
           if (cachedRaw) {
             const parsed = JSON.parse(cachedRaw);
             if (parsed?.payload?.stocks?.length > 0) {
+              const relaxSuffix = parsed.payload.relaxLabel ? ` · ${parsed.payload.relaxLabel}` : "";
               setData({
                 ...parsed.payload,
                 isMarketOpen: false,
@@ -374,7 +384,7 @@ export default function HomePage() {
                   tlClass: "tl-amber",
                   status: "직전 장마감 기준 · 개장대기",
                   bannerClass: "alert-amber",
-                  bannerText: `🟡 장 외 시간 (PC 오프라인) — 직전 장마감 저장 데이터(${parsed.payload.snapshotDate || ""} ${parsed.payload.updatedAt || ""}) 유지 중 (다음 개장 09:00 자동 갱신)`,
+                  bannerText: `🟡 장 외 시간 — 직전 장마감 저장 데이터(${parsed.payload.snapshotDate || ""} ${parsed.payload.updatedAt || ""}) 유지 중${relaxSuffix} (다음 개장 09:00 자동 갱신)`,
                 },
               });
               restored = true;
@@ -448,7 +458,11 @@ export default function HomePage() {
   const s = data.samsung;
   const isLive = data.mode === "KIWOOM_LIVE" || data.mode === "WEB_LIVE";
   const noLeaders = data.sectors.length === 0;
-  const minValText = `${data.minValEok || 200}억`;
+  const isRelaxed = data.relaxLevel && data.relaxLevel !== "STRICT" && data.relaxLevel !== "NONE";
+  const minValText =
+    data.relaxLevel === "RELAX_TOP10"
+      ? "+4.0%↑ 상위10"
+      : `${data.minValEok || 200}억↑`;
   const currentScoreNum = data.intra.scoreNum ?? (noLeaders ? 30 : 78);
 
   return (
@@ -464,7 +478,6 @@ export default function HomePage() {
         overflowX: "hidden",
       }}
     >
-      {/* Top Header: 2단 분리 구조 */}
       <header
         style={{
           padding: "11px 12px 9px",
@@ -476,7 +489,6 @@ export default function HomePage() {
           width: "100%",
         }}
       >
-        {/* 1층: 로고 + 금색 새로고침 버튼 */}
         <div
           style={{
             display: "flex",
@@ -541,7 +553,6 @@ export default function HomePage() {
           </button>
         </div>
 
-        {/* 2층: 연동 상태 배지 + 필터 요약 */}
         <div
           style={{
             display: "flex",
@@ -579,13 +590,19 @@ export default function HomePage() {
             </span>
           </div>
 
-          <span style={{ fontSize: 11, color: "#647084", fontWeight: 700, whiteSpace: "nowrap" }}>
-            필터 +4.0%↑ · {minValText}↑
+          <span
+            style={{
+              fontSize: 11,
+              color: isRelaxed ? "#D4AF37" : "#647084",
+              fontWeight: 700,
+              whiteSpace: "nowrap",
+            }}
+          >
+            필터 +4.0%↑ · {minValText} {isRelaxed ? "(완화)" : ""}
           </span>
         </div>
       </header>
 
-      {/* Market Regime Strip */}
       <div
         style={{
           display: "grid",
@@ -653,7 +670,6 @@ export default function HomePage() {
         </div>
       </div>
 
-      {/* Dual Engine Cards */}
       <div
         style={{
           display: "grid",
@@ -663,7 +679,6 @@ export default function HomePage() {
           width: "100%",
         }}
       >
-        {/* Left: 단타로직 (터치 시 사용법·기준 안내 팝업 오픈) */}
         <div
           onClick={() => setShowDantaGuide(true)}
           title="터치 시 단타로직 점수 기준 및 대응 가이드 보기"
@@ -781,6 +796,7 @@ export default function HomePage() {
               padding: "5px 7px",
               borderRadius: 6,
               background: "#1A202B",
+              color: isRelaxed ? "#D4AF37" : "#F3F5F8",
               whiteSpace: "nowrap",
               overflow: "hidden",
               textOverflow: "ellipsis",
@@ -790,7 +806,6 @@ export default function HomePage() {
           </div>
         </div>
 
-        {/* Right: 삼성전자 005930 */}
         <div
           onClick={() => setActiveTab("samsung")}
           style={{
@@ -894,7 +909,6 @@ export default function HomePage() {
         </div>
       </div>
 
-      {/* Alert Banner */}
       <div
         style={{
           margin: "4px 12px 10px",
@@ -911,7 +925,6 @@ export default function HomePage() {
         {data.intra.bannerText}
       </div>
 
-      {/* Navigation Tabs */}
       <nav
         style={{
           display: "grid",
@@ -951,7 +964,6 @@ export default function HomePage() {
         ))}
       </nav>
 
-      {/* TAB 1: 대금상위 */}
       {activeTab === "topValue" && (
         <section style={{ padding: "12px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 8 }}>
@@ -978,14 +990,18 @@ export default function HomePage() {
           </div>
 
           <FilterCriteriaBanner
-            title="필터링 기준"
-            rules={`등락률 +4.0% 이상 & 거래대금 ${minValText} 이상 충족 종목만 거래대금 순으로 표출 (09~10시 50억↑, 장중 150억↑, 장외 200억↑)`}
+            title={isRelaxed ? `완화 기준 적용 · ${data.relaxLabel}` : "필터링 기준"}
+            rules={
+              isRelaxed
+                ? `기본 기준(${data.baseMinValEok || 200}억↑) 충족 종목이 0개여서 자동 1차 완화 기준(${minValText})으로 추출된 결과입니다.`
+                : `등락률 +4.0% 이상 & 거래대금 ${minValText} 충족 종목만 거래대금 순으로 표출 (09~10시 50억↑, 장중 150억↑, 장외 200억↑ · 0개 시 100억↑ 자동 완화)`
+            }
           />
 
           {data.stocks.length === 0 ? (
             <EmptyStateCard
               title="거래대금 상위 (+4.0%↑) 해당 종목 없음"
-              subtitle={`등락률 +4.0% 이상 및 거래대금 ${minValText} 이상 기준을 동시에 충족한 종목이 없습니다.`}
+              subtitle={`등락률 +4.0% 이상 및 거래대금 기준을 충족한 종목이 없습니다.`}
             />
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -1085,7 +1101,6 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* TAB 2: 주도섹터 */}
       {activeTab === "sectors" && (
         <section style={{ padding: "12px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 8 }}>
@@ -1112,8 +1127,12 @@ export default function HomePage() {
           </div>
 
           <FilterCriteriaBanner
-            title="필터링 기준"
-            rules={`대금상위(+4.0%↑ & ${minValText}↑) 통과 종목들을 1순위 테마별로 묶어 합산 거래대금 순 정렬 · 충족 테마 부재 시 '주도섹터 없음' 표출`}
+            title={isRelaxed ? `완화 기준 적용 · ${data.relaxLabel}` : "필터링 기준"}
+            rules={
+              isRelaxed
+                ? `기본(${data.baseMinValEok || 200}억↑) 충족 종목 부재로 1차 완화(${minValText}) 통과 종목들을 테마별로 합산한 주도섹터입니다.`
+                : `대금상위(+4.0%↑ & ${minValText}) 통과 종목들을 1순위 테마별로 묶어 합산 거래대금 순 정렬 · 0개 시 100억↑ 자동 완화`
+            }
           />
 
           {data.sectors.length === 0 ? (
@@ -1209,7 +1228,6 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* TAB 3: 삼성전자 005930 */}
       {activeTab === "samsung" && (
         <section style={{ padding: "12px" }}>
           <FilterCriteriaBanner
@@ -1403,7 +1421,6 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* TAB 4: 캘린더 */}
       {activeTab === "calendar" && (
         <section style={{ padding: "12px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 8 }}>
@@ -1513,7 +1530,6 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* 단타로직 점수 기준 & 대응 가이드 Bottom Drawer */}
       {showDantaGuide && (
         <div
           onClick={() => setShowDantaGuide(false)}
@@ -1591,7 +1607,7 @@ export default function HomePage() {
               }}
             >
               <strong style={{ color: "#F3F5F8" }}>산출 원리:</strong> KOSPI 20일 이동평균선 위치와{" "}
-              <span style={{ color: "#D4AF37", fontWeight: 700 }}>+4.0%↑ & 거래대금 기준</span> 충족 주도섹터 유무를 결합해 매매 강도를 판정합니다.
+              <span style={{ color: "#D4AF37", fontWeight: 700 }}>+4.0%↑ & 거래대금 기준</span> 충족 주도섹터 유무를 결합해 매매 강도를 판정합니다. (기본 200억↑ 부재 시 100억↑ 1차 완화 자동 적용)
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
@@ -1650,7 +1666,6 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* Calendar Date Detail Bottom Drawer */}
       {selectedCalendarCell && (
         <div
           onClick={() => setSelectedCalendarCell(null)}
@@ -1837,7 +1852,6 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* Bottom Drawer for 1051 & 0778 */}
       {selectedStock && (
         <div
           onClick={() => setSelectedStock(null)}
