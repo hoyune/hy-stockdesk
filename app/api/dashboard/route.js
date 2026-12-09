@@ -76,61 +76,36 @@ function applyAdaptiveThreshold(rawItems, baseMinValEok) {
   };
 }
 
-async function fetchNaverRawRise(sosok, themeData) {
+// 네이버 모바일 증권 JSON API로 코스피/코스닥 상승 종목 직접 조회 (장마감 후에도 안정 작동)
+async function fetchNaverMobileUpStocks(market, themeData) {
   try {
-    const res = await fetch(`https://finance.naver.com/sise/sise_rise.naver?sosok=${sosok}`, {
-      headers: { "User-Agent": "Mozilla/5.0" },
+    const url = `https://m.stock.naver.com/api/stocks/up/${market}?page=1&pageSize=60`;
+    const res = await fetch(url, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)",
+        Referer: "https://m.stock.naver.com/",
+      },
       cache: "no-store",
     });
     if (!res.ok) return [];
-    const buffer = await res.arrayBuffer();
-    const html = new TextDecoder("euc-kr").decode(buffer);
+    const json = await res.json();
+    const list = json?.stocks || [];
 
-    const headerRowMatch = html.match(/<tr[^>]*>[\s\S]*?<th[\s\S]*?<\/tr>/i);
-    let trdeValColOffset = 3;
-    if (headerRowMatch) {
-      const ths = [...headerRowMatch[0].matchAll(/<th[^>]*>([\s\S]*?)<\/th>/gi)].map((m) =>
-        m[1].replace(/<[^>]+>/g, "").replace(/\s+/g, "").trim()
-      );
-      const pctThIdx = ths.findIndex((t) => t.includes("등락률"));
-      const valThIdx = ths.findIndex((t) => t.includes("거래대금"));
-      if (pctThIdx !== -1 && valThIdx !== -1 && valThIdx > pctThIdx) {
-        trdeValColOffset = valThIdx - pctThIdx;
-      }
-    }
-
-    const trBlocks = html.split("<tr");
     const items = [];
+    for (const st of list) {
+      const code = (st.itemCode || "").trim();
+      const name = (st.stockName || "").trim();
+      if (!code || !name) continue;
 
-    for (const block of trBlocks) {
-      const codeMatch = block.match(/\/item\/main\.naver\?code=(\d{6})"[^>]*>([^<]+)<\/a>/);
-      if (!codeMatch) continue;
+      const priceNum = Number(String(st.closePrice || "0").replace(/,/g, "")) || 0;
+      const chgNum = parseFloat(String(st.fluctuationsRatio || "0").replace(/[+%]/g, "")) || 0;
 
-      const code = codeMatch[1];
-      const name = codeMatch[2].trim();
-
-      const numMatches = [...block.matchAll(/<td class="number">([\s\S]*?)<\/td>/g)].map((m) =>
-        m[1].replace(/<[^>]+>/g, "").replace(/\s+/g, "").trim()
-      );
-      if (numMatches.length < 4) continue;
-
-      const price = numMatches[0];
-      const pctIdx = numMatches.findIndex((val) => val.includes("%"));
-      if (pctIdx === -1) continue;
-
-      const chgNum = parseFloat(numMatches[pctIdx].replace(/[+%]/g, "")) || 0;
-      const priceNum = parseInt(price.replace(/,/g, ""), 10) || 0;
-
-      let valMillion = 0;
-      const rawTarget = numMatches[pctIdx + trdeValColOffset];
-      if (rawTarget) {
-        valMillion = parseInt(rawTarget.replace(/,/g, ""), 10) || 0;
+      // accumulatedTradingValue는 보통 '백만' 단위 숫자 문자열로 내려옴
+      let valMillion = Number(String(st.accumulatedTradingValue || "0").replace(/,/g, "")) || 0;
+      if (valMillion === 0 && st.accumulatedTradingVolume && priceNum > 0) {
+        const vol = Number(String(st.accumulatedTradingVolume).replace(/,/g, "")) || 0;
+        valMillion = Math.round((vol * priceNum) / 1000000);
       }
-      if (valMillion === 0 && numMatches[pctIdx + 1]) {
-        const volShares = parseInt(numMatches[pctIdx + 1].replace(/,/g, ""), 10) || 0;
-        valMillion = Math.round((volShares * priceNum) / 1000000);
-      }
-
       const valEok = Math.round(valMillion / 100);
 
       if (chgNum >= 4.0) {
@@ -140,7 +115,7 @@ async function fetchNaverRawRise(sosok, themeData) {
           name,
           themes,
           leader: chgNum >= 10 && valEok >= 300,
-          price,
+          price: priceNum.toLocaleString(),
           chg: `+${chgNum.toFixed(2)}%`,
           chgNum,
           val: valEok >= 10000 ? `${(valEok / 10000).toFixed(2)}조` : `${valEok.toLocaleString()}억`,
@@ -157,8 +132,8 @@ async function fetchNaverRawRise(sosok, themeData) {
 
 async function fetchNaverAllMarketsAdaptive(themeData, baseMinValEok) {
   const [kospiItems, kosdaqItems] = await Promise.all([
-    fetchNaverRawRise(0, themeData),
-    fetchNaverRawRise(1, themeData),
+    fetchNaverMobileUpStocks("KOSPI", themeData),
+    fetchNaverMobileUpStocks("KOSDAQ", themeData),
   ]);
 
   const merged = [...kospiItems, ...kosdaqItems];
@@ -192,7 +167,6 @@ export async function GET() {
   };
 
   const themeData = await getPublicThemeMapping();
-
   const realKospi = await getRealKospiSnapshot();
   const isCrashMarket = realKospi.kospiChgNum <= -3.0;
 
@@ -263,7 +237,7 @@ export async function GET() {
       snapshotLabel = `${lastValidSnapshot.date} ${lastValidSnapshot.savedAt} 마감 기준 보존됨`;
     } else {
       mode = isMarketOpen ? "WEB_LIVE" : "OFFHOURS_REAL";
-      if (isMarketOpen) kiwoomNote = "키움 응답 0건 → 실시간 웹수급 전환";
+      if (isMarketOpen) kiwoomNote = "키움 응답 0건 → 모바일 JSON 백업 전환";
       const naverAdaptive = await fetchNaverAllMarketsAdaptive(themeData, baseMinValEok);
       stocks = naverAdaptive.items;
       relaxInfo = naverAdaptive;
@@ -365,7 +339,7 @@ export async function GET() {
       mode === "KIWOOM_LIVE"
         ? `🟢 키움 실전 API 실시간 연동 중 (${kospiInfo.ma20})${relaxTag}`
         : mode === "WEB_LIVE"
-        ? `🟢 장중 실시간 웹수급 연동 중 (${kiwoomNote || "Vercel IP 우회"}) · KOSPI ${kospiInfo.kospi} (${kospiInfo.kospiChg})${relaxTag}`
+        ? `🟢 장중 실시간 웹수급 연동 중 (${kiwoomNote || "모바일 JSON"}) · KOSPI ${kospiInfo.kospi} (${kospiInfo.kospiChg})${relaxTag}`
         : mode === "OFFHOURS_SAVED"
         ? `🟡 장 외 시간 — ${snapshotLabel || "직전 장마감 데이터"} 유지 중${relaxTag} (다음 개장 09:00 자동 갱신)`
         : noLeaders
