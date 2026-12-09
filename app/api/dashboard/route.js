@@ -186,12 +186,16 @@ export async function GET() {
       fetchMarketRegime().catch(() => null),
     ]);
 
+    // 키움 ka20001 cur_prc 자릿수 보정: 100배 스케일 정수(예: 526088)일 때만 /100, 이미 지수 단위(5260.88 또는 5261)면 그대로 사용
     if (rawKospi && rawKospi.cur_prc) {
-      const cur = Math.abs(Number(rawKospi.cur_prc)) / 100;
-      const rate = Number(rawKospi.flu_rt || 0);
-      kospiInfo.kospi = cur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      kospiInfo.kospiChg = `${rate >= 0 ? "+" : ""}${rate.toFixed(2)}%`;
-      kospiInfo.kospiUp = rate >= 0;
+      const rawNum = Math.abs(Number(String(rawKospi.cur_prc).replace(/,/g, "")));
+      const cur = rawNum > 50000 ? rawNum / 100 : rawNum;
+      if (cur >= 500 && cur <= 50000) {
+        const rate = Number(rawKospi.flu_rt || 0);
+        kospiInfo.kospi = cur.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        kospiInfo.kospiChg = `${rate >= 0 ? "+" : ""}${rate.toFixed(2)}%`;
+        kospiInfo.kospiUp = rate >= 0;
+      }
     }
 
     const mappedKiwoom = (rawTop || [])
